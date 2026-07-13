@@ -288,8 +288,6 @@ export async function POST(request) {
   const dailyLimit = getDailyLimit(startDate)
 
   // ── Count emails sent today ─────────────────────────────────────────
-  // Count initial outreach emails sent since midnight UTC today.
-  // follow-up sequences are excluded (step > 1) — cap only governs new contacts.
   const todayStart = new Date()
   todayStart.setUTCHours(0, 0, 0, 0)
 
@@ -306,42 +304,56 @@ export async function POST(request) {
   }
 
   // ── Pick leads to email ─────────────────────────────────────────────
+  // Strategy: query leads WITH emails first (targeted, no enrichment delay).
+  // Only attempt quickEnrich on the remaining gap — and only if short.
+  // Previous bug: fetching all new leads in one query hit Supabase's 1000-row
+  // default limit. The top-1000 by score had only ~14 with emails, so quickEnrich
+  // kicked in and tried to scrape 60 websites (~1500s worst case), timing out
+  // Vercel's 300s limit before a single email was sent.
+
+  // Contacted lead IDs (race-condition guard for simultaneous cron+manual triggers)
   const { data: contactedSeqs } = await supabase
     .from('sequences')
     .select('lead_id')
-
   const contactedIds = new Set((contactedSeqs || []).map(s => s.lead_id))
 
-  // Fetch all uncontacted new leads (with OR without email — we'll try to enrich no-email ones)
-  const { data: allLeads } = await supabase
+  // First pass: leads that already have an email — no enrichment needed
+  const { data: readyLeads } = await supabase
     .from('leads')
     .select('id, full_name, first_name, company, email, industry, country, website, notes')
     .eq('status', 'new')
+    .not('email', 'is', null)
     .order('score', { ascending: false })
     .order('created_at', { ascending: true })
+    .limit(toSendThisRun * 2) // 2× buffer to absorb the contactedIds filter
 
-  const uncontacted = (allLeads || []).filter(l => !contactedIds.has(l.id))
+  const ready = (readyLeads || []).filter(l => !contactedIds.has(l.id))
 
-  // Split into: ready (have email) and enrichable (no email but have website)
-  const ready = uncontacted.filter(l => l.email)
-  const needsEnrich = uncontacted.filter(l => !l.email && l.website)
-
-  // Fill batch: prefer leads already with emails, then try enrichable ones
-  // Fetch up to toSendThisRun * 3 enrichable leads so we have enough candidates
-  // (enrichment only succeeds ~50% of the time)
-  const enrichCandidates = needsEnrich.slice(0, toSendThisRun * 3)
-
-  // Try to enrich leads missing emails on the fly
+  // Second pass: enrich leads without emails only if we still need more
+  const stillNeeded = toSendThisRun - ready.length
   const enriched = []
-  for (const lead of enrichCandidates) {
-    if (ready.length + enriched.length >= toSendThisRun) break
-    try {
-      const email = await quickEnrich(lead, supabase)
-      if (email) {
-        enriched.push({ ...lead, email })
-      }
-    } catch {}
-    await new Promise(r => setTimeout(r, 500))
+
+  if (stillNeeded > 0) {
+    const { data: enrichLeads } = await supabase
+      .from('leads')
+      .select('id, full_name, first_name, company, email, industry, country, website, notes')
+      .eq('status', 'new')
+      .is('email', null)
+      .not('website', 'is', null)
+      .order('score', { ascending: false })
+      .order('created_at', { ascending: true })
+      .limit(stillNeeded * 3)
+
+    const enrichCandidates = (enrichLeads || []).filter(l => !contactedIds.has(l.id))
+
+    for (const lead of enrichCandidates) {
+      if (enriched.length >= stillNeeded) break
+      try {
+        const email = await quickEnrich(lead, supabase)
+        if (email) enriched.push({ ...lead, email })
+      } catch {}
+      await new Promise(r => setTimeout(r, 500))
+    }
   }
 
   const batch = [...ready, ...enriched].slice(0, toSendThisRun)
@@ -352,7 +364,7 @@ export async function POST(request) {
       skipped: true,
       reason: 'No leads ready — add emails manually or run Enrich All',
       readyCount: ready.length,
-      enrichableCount: needsEnrich.length,
+      enrichableCount: 0,
     })
   }
 
