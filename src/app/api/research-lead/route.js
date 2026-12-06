@@ -129,9 +129,9 @@ ${mirrorPhrase
 
 Curious how much of your week actually goes into the work behind that versus the admin and process stuff that builds up around it. Things like ${shortPain}. Most founders I speak to don't realise how much time it's taking until someone maps it out.
 
-I've been helping a few ${industry} businesses sort this out. The last one got ${proofStat} back without changing anything they use or hiring anyone new.
+Worked with ${proofContext} on the same thing. Got ${proofStat} back every week without changing their tools or bringing anyone new in.
 
-Anyway, if it's something you think about, happy to show you what that looked like. Would take about 20 minutes.
+Is that the same picture at ${company}?
 
 Varghese`,
     },
