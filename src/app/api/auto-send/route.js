@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import nodemailer from 'nodemailer'
 import { ImapFlow } from 'imapflow'
 import { getNextDueAt } from '@/lib/send-window'
+import { PAIN_MAP, DEFAULT_PAIN } from '@/lib/pain-map'
 
 // ── WARM-UP SCHEDULE ─────────────────────────────────────────────────────────
 // Gradually increases daily send limit to build domain reputation.
@@ -16,144 +17,60 @@ function getDailyLimit(startDateStr) {
 }
 
 // ── EMAIL TEMPLATES ───────────────────────────────────────────────────────────
-// Industry-specific, plain-text style — no hour-counts, no "20-min call" CTA.
-// Subjects: short (4–6 words), pain-point specific, no numbers or action words.
-// Bodies: qualitative outcome, genuine question close — reads like a person wrote it.
-const TEMPLATES = {
-  'Marketing Agency': {
-    subject: (co) => `Billable time at ${co}`,
-    body: (first, co, country) => `Hi ${first},
+// 2 angles, rotated by lead index (variation).
+// Rules: no em dashes, no "happy to", no tool names, no AI phrasing.
+// Every bracket is filled from pain-map or falls back to DEFAULT_PAIN.
+// Validation guard runs before send — if any field is empty, lead is skipped.
 
-I work with marketing agencies in ${country} on the ops side — specifically the manual work that quietly eats into billable time: client reporting, onboarding, and tool syncing.
+function buildEmailBody(variation, first, co, shortPain, proofStat, proofContext) {
+  const angles = [
+    // Angle A — Proof first, then connection
+    `Hi ${first},
 
-Worked with one agency recently where these were the same friction points. After cleaning up their workflows they said it was the most capacity they'd recovered without taking on more people.
+Worked with ${proofContext} a while back. Most of their time was going into ${shortPain}. Got ${proofStat} back every week without changing their tools or hiring anyone.
 
-Happy to share what that looked like if it's relevant to ${co}.
+Looked at ${co} and it looks like a similar picture.
 
-Varghese
-Blendery`,
-  },
-  'SaaS': {
-    subject: (co) => `Ops question for ${co}`,
-    body: (first, co, country) => `Hi ${first},
-
-Quick one — I help SaaS teams in ${country} clean up the ops work that quietly slows growth: onboarding flows, support handoffs, internal reporting.
-
-For a similar team we worked with recently, tightening those up made a noticeable difference to how much time their ops function was spending on reactive admin vs. actually building.
-
-Worth a conversation if any of that sounds familiar?
+Is that something you are dealing with right now?
 
 Varghese
-Blendery`,
-  },
-  'Consulting': {
-    subject: (co) => `Admin load at ${co}`,
-    body: (first, co, country) => `Hi ${first},
+varghese-antony.netlify.app
+LinkedIn: linkedin.com/in/varghese-antony-/
+cal.com/varghese-antony/30min`,
 
-I work with consulting firms in ${country} on the admin that quietly drains billable hours — proposal workflows, client updates, CRM entry, reporting.
+    // Angle B — Situation first, proof second
+    `Hi ${first},
 
-One firm we worked with recently was surprised how much of it could be cleaned up without changing their team structure or switching tools.
+Most founders I talk to are spending more time on ${shortPain} than they realise. It builds up quietly and nobody stops to map it until something breaks.
 
-Is that kind of thing on the list for ${co} this year?
+Worked with ${proofContext}. Got ${proofStat} back every week.
 
-Varghese
-Blendery`,
-  },
-  'Recruitment': {
-    subject: (co) => `Candidate ops at ${co}`,
-    body: (first, co, country) => `Hi ${first},
-
-Recruitment teams in ${country} often tell me the same thing — candidate comms, CV tracking, and onboarding admin take up far more of the week than they should.
-
-We helped one agency tighten that up significantly using the tools they already had. The team said it changed what their week actually looked like.
-
-Is ops efficiency something you're thinking about at ${co}?
+Is that the same story at ${co} right now?
 
 Varghese
-Blendery`,
-  },
-  'E-commerce': {
-    subject: (co) => `Fulfilment ops at ${co}`,
-    body: (first, co, country) => `Hi ${first},
-
-I work with e-commerce businesses in ${country} to clean up the manual side of ops — order processing, inventory syncing, and fulfilment workflows.
-
-One business we worked with recently was surprised how much of it could be sorted within their existing setup — no new software needed.
-
-Worth a chat if any of that's on your plate?
-
-Varghese
-Blendery`,
-  },
-  'Legal Tech SaaS': {
-    subject: (co) => `Document workflows at ${co}`,
-    body: (first, co, country) => `Hi ${first},
-
-Legal tech teams often tell me the biggest time cost isn't the work itself — it's the admin around it: document flows, compliance tracking, client updates.
-
-We worked with a firm in ${country} recently where cleaning up those workflows made a meaningful difference to the team's week — without touching their core systems.
-
-If any of that resonates, happy to share what that looked like.
-
-Varghese
-Blendery`,
-  },
-  'PropTech SaaS': {
-    subject: (co) => `Data ops at ${co}`,
-    body: (first, co, country) => `Hi ${first},
-
-PropTech teams I work with in ${country} often spend more time than they'd like on manual data entry, reporting, and lead tracking.
-
-We helped one team clean that up within their existing stack — no new tools, just better connections between the ones they already had.
-
-Is that kind of thing relevant at ${co}?
-
-Varghese
-Blendery`,
-  },
-  'HR Tech': {
-    subject: (co) => `Onboarding workflows at ${co}`,
-    body: (first, co, country) => `Hi ${first},
-
-HR teams in ${country} often tell me that onboarding workflows, policy tracking, and employee admin take up a disproportionate chunk of the week.
-
-We worked with one HR tech company where tightening up those workflows made a real difference — without adding headcount or changing their core tools.
-
-Is ops efficiency something you're thinking about at ${co}?
-
-Varghese
-Blendery`,
-  },
-  'FinTech': {
-    subject: (co) => `Compliance ops at ${co}`,
-    body: (first, co, country) => `Hi ${first},
-
-FinTech teams in ${country} often flag the same thing — compliance reporting, KYC flows, and client ops eat more time than they should.
-
-We worked with a similar-sized firm recently and found a lot of that could be cleaned up within their existing setup.
-
-Worth a quick conversation if any of that sounds familiar?
-
-Varghese
-Blendery`,
-  },
-  'default': {
-    subject: (co) => `Quick question for ${co}`,
-    body: (first, co, country) => `Hi ${first},
-
-I work with businesses in ${country} on the ops side — specifically the manual, repetitive work that takes up more of the week than it should.
-
-We've helped a number of similar businesses clean that up without switching tools — just better use of what they already have.
-
-Is that kind of thing on your radar at ${co}?
-
-Varghese
-Blendery`,
-  },
+varghese-antony.netlify.app
+LinkedIn: linkedin.com/in/varghese-antony-/
+cal.com/varghese-antony/30min`,
+  ]
+  return angles[variation % 2]
 }
 
-function getTemplate(industry) {
-  return TEMPLATES[industry] || TEMPLATES['default']
+function buildEmailSubject(variation) {
+  const subjects = [
+    'Quick question for you',
+    'Quick question',
+  ]
+  return subjects[variation % 2]
+}
+
+function getIndustryData(industry) {
+  return PAIN_MAP[industry] || DEFAULT_PAIN
+}
+
+function validateEmailFields(first, shortPain, proofStat, proofContext) {
+  if (!first || !shortPain || !proofStat || !proofContext) return false
+  if ([first, shortPain, proofStat, proofContext].some(f => f.trim() === '')) return false
+  return true
 }
 
 // ── SMTP TRANSPORT ────────────────────────────────────────────────────────────
@@ -192,12 +109,22 @@ function buildHtml(bodyText, leadId, showLogo = false) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://sales-system-blendery.vercel.app'
   const pixel = `<img src="${appUrl}/api/track-open/${leadId}" width="1" height="1" style="display:none;" />`
   const unsubscribeUrl = `${appUrl}/api/unsubscribe/${leadId}`
-  return `<div style="font-family:Arial,sans-serif;max-width:560px;">
+  const siteUrl = 'https://varghese-antony.netlify.app'
+  const shareMsg = encodeURIComponent(`Thought this might be useful for you: ${siteUrl}`)
+  const waUrl = `https://wa.me/?text=${shareMsg}`
+  const liUrl = `https://www.linkedin.com/in/varghese-antony-/`
+  const fwdBody = encodeURIComponent(`Hey,\n\nThought of you when I saw this. He helps founders get out of the daily ops weeds so they can actually focus on growing the business.\n\n${siteUrl}\n\nIf it clicks, he has a 30 min call: cal.com/varghese-antony/30min\n\nMight be worth a quick look.\n`)
+  const fwdUrl = `mailto:?subject=${encodeURIComponent('Thought of you')}&body=${fwdBody}`
+  const noteUrl = `mailto:varghese.antonypt@gmail.com?subject=${encodeURIComponent('Note from your email')}&body=${encodeURIComponent('Hi Varghese,\n\n')}`
+  return `<div style="font-family:Arial,sans-serif;">
     ${lines}
     <br/>
     ${showLogo ? LOGO : ''}
-    <p style="margin:20px 0 0;font-family:Arial,sans-serif;font-size:11px;color:#aaa;line-height:1.6;">
-      Blendery Tech Solutions &middot; 26th Floor, Amber Gem Tower, UAE<br/>
+    <p style="margin:20px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#888;line-height:1.6;">
+      Know someone this might help? <a href="${fwdUrl}" style="color:#888;">Pass it on</a>, <a href="${waUrl}" style="color:#888;">share on WhatsApp</a> or <a href="${liUrl}" style="color:#888;">LinkedIn</a>. Not the right time? <a href="${noteUrl}" style="color:#888;">Drop me a note</a>.
+    </p>
+    <p style="margin:16px 0 0;font-family:Arial,sans-serif;font-size:11px;color:#aaa;line-height:1.6;">
+      Varghese Antony &middot; <a href="${siteUrl}" style="color:#aaa;text-decoration:none;">varghese-antony.netlify.app</a><br/>
       <a href="${unsubscribeUrl}" style="color:#aaa;text-decoration:underline;">Unsubscribe</a> from future emails.
     </p>
     ${pixel}
@@ -429,19 +356,26 @@ export async function POST(request) {
       if (!firstIsBad) {
         first = rawFirst
       } else if (GENERIC_PREFIXES.has(emailPrefix)) {
-        // Generic inbox — address the company team instead of a person
-        const co_short = (lead.company || 'your company').replace(/\s*(ltd|llc|inc|pty|co|corp|group|digital|media|agency|solutions|tech|technologies|consulting|services|global|international|studio|studios|design|creative|marketing|management|plc|limited|pty ltd)\.?$/i, '').trim()
-        first = `${co_short} team`
+        const co_short = (lead.company || '').replace(/\s*(ltd|llc|inc|pty|co|corp|group|digital|media|agency|solutions|tech|technologies|consulting|services|global|international|studio|studios|design|creative|marketing|management|plc|limited|pty ltd)\.?$/i, '').trim()
+        first = co_short ? `Team at ${co_short}` : 'Team'
       } else {
         results.push({ company: lead.company, email: lead.email, status: 'skipped', reason: `bad first_name: "${rawFirst || 'empty'}" — fix in leads table` })
         continue
       }
       const co = lead.company || 'your company'
-      const country = lead.country || 'your region'
-      const tmpl = getTemplate(lead.industry)
+      const variation = Math.floor(Math.random() * 2)
 
-      const subject = tmpl.subject(co)
-      const bodyText = tmpl.body(first, co, country)
+      // Pull industry-specific pain data, fall back to DEFAULT_PAIN if unknown
+      const { shortPain, proofStat, proofContext } = getIndustryData(lead.industry)
+
+      // Validate all fields before building the email — skip if any are empty
+      if (!validateEmailFields(first, shortPain, proofStat, proofContext)) {
+        results.push({ company: lead.company, email: lead.email, status: 'skipped', reason: 'missing pain-map fields — check industry value in leads table' })
+        continue
+      }
+
+      const subject = buildEmailSubject(variation)
+      const bodyText = buildEmailBody(variation, first, co, shortPain, proofStat, proofContext)
       const html = buildHtml(bodyText, lead.id, false) // no logo on cold step-1
 
       const info = await transport.sendMail({
@@ -512,7 +446,8 @@ export async function POST(request) {
           `From: Varghese Antony <${process.env.SMTP_USER}>\r\n` +
           `To: ${lead.email}\r\n` +
           `Subject: ${subject}\r\n` +
-          `Content-Type: text/html\r\n\r\n` +
+          `MIME-Version: 1.0\r\n` +
+          `Content-Type: text/html; charset=utf-8\r\n\r\n` +
           html
         )
         await saveToSent(raw)
@@ -545,7 +480,7 @@ export async function POST(request) {
     failed,
     sentToday: (sentToday || 0) + sent,
     dailyLimit,
-    queueRemaining: uncontacted.length - batch.length,
+    queueRemaining: Math.max(0, (ready.length + enriched.length) - batch.length),
     results,
   })
 }
