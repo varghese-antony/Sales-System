@@ -186,7 +186,7 @@ Varghese${SIG}`,
 
 ${svc ? `Had a look at ${company} and the work you do around ${svc}.` : `Had a look at ${company}.`}
 
-I help ${industry} founders deal with the time that goes into ${shortPain}. It's usually more than people realise and it's fixable without any big changes.
+Most ${industry} businesses I look at have the same thing going on — a lot of time disappearing into ${shortPain} and nobody has stopped to fix it because there is never a good moment to stop.
 
 Got 20 minutes to find out if it's the same story here?
 
