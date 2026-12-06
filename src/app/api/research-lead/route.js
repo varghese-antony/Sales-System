@@ -108,6 +108,8 @@ function extractMirrorPhrase(siteData) {
 //   - CTA is low pressure and sounds like something a person would actually say
 //   - No word "leverage", "streamline", "synergy", "ops cracks", "operational drag"
 //   - Sign off is just "Varghese" — no "Best," or "Kind regards" robot sign-off
+const SIG = `\nvarghese-antony.netlify.app\nLinkedIn: linkedin.com/in/varghese-antony-/\ncal.com/varghese-antony/30min`
+
 function buildEmail(variation, { first, company, industry, country, tagline, services, pain, outcome, shortPain, proofStat, proofContext, signals, mirrorPhrase, stage }) {
   const svc = services[0] || ''
   const signal = signals[0] || ''
@@ -133,7 +135,7 @@ Worked with ${proofContext} on the same thing. Got ${proofStat} back every week 
 
 Is that the same picture at ${company}?
 
-Varghese`,
+Varghese${SIG}`,
     },
 
     // Angle 1 — Signal-led
@@ -154,7 +156,7 @@ I help founders deal with exactly that. Not a big consultancy project, just some
 
 Is that something that's on your radar at the moment?
 
-Varghese`,
+Varghese${SIG}`,
     },
 
     // Angle 2 — Proof first
@@ -172,7 +174,7 @@ I had a look at ${company}${svc ? ` and the work you're doing around ${svc}` : '
 
 If you've got 20 minutes I can walk you through what we did and you can tell me if any of it sounds familiar.
 
-Varghese`,
+Varghese${SIG}`,
     },
 
     // Angle 3 — Short and direct
@@ -188,7 +190,7 @@ I help ${industry} founders deal with the time that goes into ${shortPain}. It's
 
 Got 20 minutes to find out if it's the same story here?
 
-Varghese`,
+Varghese${SIG}`,
     },
   ]
 
