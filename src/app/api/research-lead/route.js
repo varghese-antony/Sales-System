@@ -152,7 +152,7 @@ ${hasSignal
 
 The reason I'm writing is that when things are moving fast, the back-end stuff, ${shortPain}, tends to pile up quietly. Teams patch it as they go because there's never a good moment to stop and fix it properly.
 
-I help founders deal with exactly that. Not a big consultancy project, just someone who comes in, looks at what's actually eating time, and fixes it. Usually ${proofStat} comes back per week.
+Not a big project. I come in, look at what's actually eating time, and fix it. Usually ${proofStat} comes back per week.
 
 Is that something that's on your radar at the moment?
 
