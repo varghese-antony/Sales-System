@@ -980,7 +980,7 @@ async function checkIMAP() {
       new Promise((_, reject) => setTimeout(() => reject(new Error('IMAP connect timed out after 8s')), 8000)),
     ])
 
-    return { name: 'imap_reachable', status: 'ok', message: 'IMAP connected to Hostinger — reply detection operational ✓' }
+    return { name: 'imap_reachable', status: 'ok', message: 'IMAP connected to Gmail — reply detection operational ✓' }
   } catch (err) {
     return {
       name: 'imap_reachable', status: 'fail',
