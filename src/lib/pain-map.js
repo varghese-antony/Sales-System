@@ -77,3 +77,12 @@ export const DEFAULT_PAIN = {
   proofStat: '10+ hours a week',
   proofContext: 'a founder whose team was doing manually what their tools could have handled automatically',
 }
+
+// Case-insensitive lookup — handles 'ecommerce', 'Ecommerce', 'E-commerce SaaS' etc.
+export function getPainData(industry) {
+  if (!industry) return DEFAULT_PAIN
+  if (PAIN_MAP[industry]) return PAIN_MAP[industry]
+  const lower = industry.toLowerCase().replace(/[-\s]/g, '')
+  const key = Object.keys(PAIN_MAP).find(k => k.toLowerCase().replace(/[-\s]/g, '') === lower)
+  return key ? PAIN_MAP[key] : DEFAULT_PAIN
+}

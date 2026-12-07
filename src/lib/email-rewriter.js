@@ -20,7 +20,7 @@ const HUMAN_ALTERNATIVES = {
   "no pitch":                [""],
   "no obligation":           [""],
   "no commitment":           [""],
-  "happy to chat":           ["happy to show you", "can walk you through it"],
+  "happy to chat":           ["can walk you through it", "glad to show you what we did"],
   "here's the thing":        [""],
   "here's what i mean":      [""],
   "here's the truth":        [""],
@@ -95,12 +95,14 @@ function trimToWordLimit(body, maxWords = 180) {
     .map((p, i) => ({ i, len: p.split(/\s+/).length }))
     .sort((a, b) => b.len - a.len)
 
-  if (sortedIdx.length > 0) {
-    const idx = sortedIdx[0].i
-    const sentences = paras[idx].split(/(?<=[.!?])\s+/)
+  // Never trim the opening or closing paragraph — they carry the hook and CTA.
+  // Trim the longest paragraph that isn't first or last.
+  const candidates = sortedIdx.filter(p => p.i !== 0 && p.i !== paras.length - 1)
+  const toTrim = candidates.length > 0 ? candidates[0] : null
+  if (toTrim) {
+    const sentences = paras[toTrim.i].split(/(?<=[.!?])\s+/)
     if (sentences.length > 1) {
-      // Remove the last sentence of the longest paragraph
-      paras[idx] = sentences.slice(0, -1).join(' ')
+      paras[toTrim.i] = sentences.slice(0, -1).join(' ')
     }
   }
 

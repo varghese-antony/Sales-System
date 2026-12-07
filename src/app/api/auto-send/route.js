@@ -3,7 +3,8 @@ import { createClient } from '@supabase/supabase-js'
 import nodemailer from 'nodemailer'
 import { ImapFlow } from 'imapflow'
 import { getNextDueAt } from '@/lib/send-window'
-import { PAIN_MAP, DEFAULT_PAIN } from '@/lib/pain-map'
+import { getPainData } from '@/lib/pain-map'
+import { refineEmail } from '@/lib/email-rewriter'
 
 // ── WARM-UP SCHEDULE ─────────────────────────────────────────────────────────
 // Gradually increases daily send limit to build domain reputation.
@@ -63,9 +64,6 @@ function buildEmailSubject(variation, first, co) {
   return subjects[variation % 2]
 }
 
-function getIndustryData(industry) {
-  return PAIN_MAP[industry] || DEFAULT_PAIN
-}
 
 function validateEmailFields(first, shortPain, proofStat, proofContext) {
   if (!first || !shortPain || !proofStat || !proofContext) return false
@@ -366,7 +364,7 @@ export async function POST(request) {
       const variation = Math.floor(Math.random() * 2)
 
       // Pull industry-specific pain data, fall back to DEFAULT_PAIN if unknown
-      const { shortPain, proofStat, proofContext } = getIndustryData(lead.industry)
+      const { shortPain, proofStat, proofContext } = getPainData(lead.industry)
 
       // Validate all fields before building the email — skip if any are empty
       if (!validateEmailFields(first, shortPain, proofStat, proofContext)) {
@@ -376,13 +374,40 @@ export async function POST(request) {
 
       const subject = buildEmailSubject(variation, first, co)
       const bodyText = buildEmailBody(variation, first, co, shortPain, proofStat, proofContext)
-      const html = buildHtml(bodyText, lead.id, false) // no logo on cold step-1
+
+      // Pull cached scrape/signal data if Varghese already researched this lead.
+      // On cache miss these are empty arrays — refineEmail still runs the AI-tell
+      // detector, it just skips the personalisation scoring.
+      const domain = lead.website ? lead.website.replace(/^https?:\/\//, '').replace(/\/$/, '') : null
+      let siteData = []
+      let leadSignals = []
+      if (domain) {
+        try {
+          const { data: cs } = await supabase.from('settings').select('value').eq('key', `scrape_cache:${domain}`).single()
+          if (cs?.value) siteData = JSON.parse(cs.value)
+        } catch {}
+        try {
+          const sk = `signal_cache:${lead.company.toLowerCase().replace(/\s+/g, '_')}`
+          const { data: csig } = await supabase.from('settings').select('value').eq('key', sk).single()
+          if (csig?.value) leadSignals = JSON.parse(csig.value)
+        } catch {}
+      }
+
+      // Run the evaluator + rewriter pipeline — same path as manual research.
+      // This is the fix for the critical split: auto-send was using raw templates;
+      // it now runs every email through the refinement loop before sending.
+      const leadData = { first, company: co, industry: lead.industry, country: lead.country }
+      const refined = refineEmail(subject, bodyText, leadData, siteData, leadSignals)
+      const finalSubject = refined.subject
+      const finalBody = refined.body
+
+      const html = buildHtml(finalBody, lead.id, false) // no logo on cold step-1
 
       const info = await transport.sendMail({
         from: `Varghese Antony <${process.env.SMTP_USER}>`,
         to: lead.email,
-        subject,
-        text: bodyText,
+        subject: finalSubject,
+        text: finalBody,
         html,
       })
 
@@ -396,7 +421,7 @@ export async function POST(request) {
         step: 1,
         last_sent_at: now.toISOString(),
         next_due_at: getNextDueAt(lead.country, 3),
-        original_subject: subject,
+        original_subject: finalSubject,
         original_message_id: messageId,
         replied: false,
         complete: false,
@@ -410,8 +435,8 @@ export async function POST(request) {
       supabase.from('outreach').insert({
         lead_id: lead.id,
         type: 'email',
-        subject,
-        message: bodyText,
+        subject: finalSubject,
+        message: finalBody,
         status: 'sent',
       }).then(() => {}).catch(() => {})
 
@@ -420,10 +445,10 @@ export async function POST(request) {
       const { error: perfErr } = await supabase.from('email_performance').insert({
         lead_id: lead.id,
         sequence_step: 1,
-        subject,
-        body: bodyText,
-        ai_score: null,
-        personalisation_score: null,
+        subject: finalSubject,
+        body: finalBody,
+        ai_score: refined.aiScore,
+        personalisation_score: refined.personalisationScore,
         angle_number: 2,
         industry: lead.industry || null,
         country: lead.country || null,
@@ -445,7 +470,7 @@ export async function POST(request) {
         const raw = Buffer.from(
           `From: Varghese Antony <${process.env.SMTP_USER}>\r\n` +
           `To: ${lead.email}\r\n` +
-          `Subject: ${subject}\r\n` +
+          `Subject: ${finalSubject}\r\n` +
           `MIME-Version: 1.0\r\n` +
           `Content-Type: text/html; charset=utf-8\r\n\r\n` +
           html

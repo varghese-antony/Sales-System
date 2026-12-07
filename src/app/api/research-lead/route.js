@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { scoreEmail, scorePersonalisation } from '@/lib/email-evaluator'
 import { refineEmail } from '@/lib/email-rewriter'
-import { PAIN_MAP, DEFAULT_PAIN } from '@/lib/pain-map'
+import { getPainData } from '@/lib/pain-map'
 
 // Decode HTML entities so scraped text is clean plain text
 function decodeHtml(str) {
@@ -242,6 +242,14 @@ export async function POST(req) {
 
   if (!signals) {
     signals = await searchCompanySignals(lead.company)
+    if (!signals || signals.length === 0) {
+      supabase.from('system_errors').insert({
+        source: 'research-lead',
+        type: 'signal-fetch-empty',
+        message: 'Google signal scraper returned no results — scraper may be broken or blocked',
+        context: JSON.stringify({ company: lead.company }),
+      }).then(() => {}).catch(() => {})
+    }
     supabase.from('settings').upsert({
       key: signalKey,
       value: JSON.stringify(signals),
@@ -254,7 +262,7 @@ export async function POST(req) {
   const tagline = homepage.h1?.[0] || homepage.meta || ''
   const aboutText = aboutPage.paras?.[0] || aboutPage.meta || ''
   const services = [...(homepage.h2||[]), ...(aboutPage.h2||[])].filter(h=>h.length>5).slice(0,4)
-  const industryData = PAIN_MAP[lead.industry] || DEFAULT_PAIN
+  const industryData = getPainData(lead.industry)
   const mirrorPhrase = extractMirrorPhrase(siteData)
   const stage = detectCompanyStage(signals, aboutText, tagline)
   const first = lead.first_name || lead.full_name?.split(' ')[0] || 'there'
