@@ -5,5 +5,14 @@
     "src/app/api/enrich-batch/route.js": { "maxDuration": 300 },
     "src/app/api/cron/route.js": { "maxDuration": 300 }
   },
-  "crons": []
+  "crons": [
+    { "path": "/api/daily-runner",           "schedule": "0 13 * * *"   },
+    { "path": "/api/enrich-batch",           "schedule": "0 3 * * *"    },
+    { "path": "/api/cron",                   "schedule": "0 6 * * 1-5"  },
+    { "path": "/api/import-google-maps",     "schedule": "0 2 * * 1"    },
+    { "path": "/api/import-indiehackers",    "schedule": "0 2 * * 2"    },
+    { "path": "/api/import-g2",              "schedule": "0 2 * * 3"    },
+    { "path": "/api/import-yelp",            "schedule": "0 2 * * 4"    },
+    { "path": "/api/import-companies-house", "schedule": "0 2 * * 5"    }
+  ]
 }
