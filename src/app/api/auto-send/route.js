@@ -323,10 +323,38 @@ export async function POST(request) {
     try {
       // ── First-name quality gate ────────────────────────────────────────────
       // If first_name is a real human name → use it.
+      // If first_name is null but email prefix looks like a person (e.g. rich@, drew@,
+      //   firstname.lastname@) → extract and use it. This rescues leads where enrichment
+      //   found an email but couldn't parse the first name from the page.
       // If first_name is bad BUT the email is a known generic inbox (info@, hello@, etc.)
       //   → fall back to "{Company} team" so the email still reads naturally.
       // If first_name is bad AND email is not a generic inbox → skip entirely,
       //   because we can't address the email without looking spammy.
+
+      // Try to infer first name from email prefix when first_name is missing
+      let inferredFirst = null
+      if (!lead.first_name) {
+        const emailPfx = (lead.email || '').split('@')[0]
+        const GENERIC_EMAIL_PFXS = new Set([
+          'info','hello','contact','enquiries','enquire','sales','support','admin',
+          'mail','office','team','hi','hey','help','welcome','reception','ops',
+          'operations','hr','jobs','careers','media','press','pr','legal',
+          'finance','billing','accounts','general','email','noreply','service',
+          'services','inquiry','enquiry','marketing','digitalmarketing',
+          'collaborate','projects','salesenq','clientservices','customersupport',
+        ])
+        if (/^[a-zA-Z]{2,}\.[a-zA-Z]{2,}$/.test(emailPfx)) {
+          // firstname.lastname@ pattern — take the first part
+          const firstName = emailPfx.split('.')[0]
+          if (firstName.length >= 2 && !GENERIC_EMAIL_PFXS.has(firstName.toLowerCase())) {
+            inferredFirst = firstName.charAt(0).toUpperCase() + firstName.slice(1).toLowerCase()
+          }
+        } else if (/^[a-zA-Z]{3,7}$/.test(emailPfx) && !GENERIC_EMAIL_PFXS.has(emailPfx.toLowerCase())) {
+          // Single short word (3–7 chars) that isn't a generic prefix → likely a first name
+          inferredFirst = emailPfx.charAt(0).toUpperCase() + emailPfx.slice(1).toLowerCase()
+        }
+      }
+
       const BAD_FIRST_NAMES = new Set([
         '','there','the','a','an','and','or','of','in','at','for','with',
         'ltd','llc','inc','co','corp','pty','group','agency','digital','media',
@@ -346,7 +374,7 @@ export async function POST(request) {
         'techsupport','tech','service','services','enquiry','inquiry',
         'clientservices','customerservice','customersupport','noreply',
       ])
-      const rawFirst = (lead.first_name || '').trim()
+      const rawFirst = (lead.first_name || inferredFirst || '').trim()
       const emailPrefix = (lead.email || '').split('@')[0].toLowerCase().replace(/[^a-z]/g, '')
       const firstIsBad = !rawFirst || BAD_FIRST_NAMES.has(rawFirst.toLowerCase()) || rawFirst.split(' ').length > 2
 
