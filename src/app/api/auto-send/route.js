@@ -34,9 +34,9 @@ Looked at ${co} and it looks like a similar picture.
 Is that something you are dealing with right now?
 
 Varghese
-varghese-antony.netlify.app
-LinkedIn: linkedin.com/in/varghese-antony-/
-cal.com/varghese-antony/30min`,
+https://varghese-antony.netlify.app
+LinkedIn: https://linkedin.com/in/varghese-antony-/
+https://cal.com/varghese-antony/30min`,
 
     // Angle B — Situation first, proof second
     `Hi ${first},
@@ -48,9 +48,9 @@ Worked with ${proofContext}. Got ${proofStat} back every week.
 Is that the same story at ${co} right now?
 
 Varghese
-varghese-antony.netlify.app
-LinkedIn: linkedin.com/in/varghese-antony-/
-cal.com/varghese-antony/30min`,
+https://varghese-antony.netlify.app
+LinkedIn: https://linkedin.com/in/varghese-antony-/
+https://cal.com/varghese-antony/30min`,
   ]
   return angles[variation % 2]
 }

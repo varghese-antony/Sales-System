@@ -108,7 +108,7 @@ function extractMirrorPhrase(siteData) {
 //   - CTA is low pressure and sounds like something a person would actually say
 //   - No word "leverage", "streamline", "synergy", "ops cracks", "operational drag"
 //   - Sign off is just "Varghese" — no "Best," or "Kind regards" robot sign-off
-const SIG = `\nvarghese-antony.netlify.app\nLinkedIn: linkedin.com/in/varghese-antony-/\ncal.com/varghese-antony/30min`
+const SIG = `\nhttps://varghese-antony.netlify.app\nLinkedIn: https://linkedin.com/in/varghese-antony-/\nhttps://cal.com/varghese-antony/30min`
 
 function buildEmail(variation, { first, company, industry, country, tagline, services, pain, outcome, shortPain, proofStat, proofContext, signals, mirrorPhrase, stage }) {
   const svc = services[0] || ''
