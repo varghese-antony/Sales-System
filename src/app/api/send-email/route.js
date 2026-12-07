@@ -41,9 +41,16 @@ function bodyToHtml(text) {
     .join('')
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export async function POST(req) {
   const { leadId, to, subject, body, variation = 2, country, aiScore, personalisationScore } = await req.json()
   if (!to || !subject || !body) return NextResponse.json({ success:false, error:'Missing fields' }, { status:400 })
+
+  // Guard: leadId must be a real UUID if provided — preview/test IDs (null, "test-preview-003") must not reach the DB
+  if (leadId !== undefined && leadId !== null && !UUID_REGEX.test(leadId)) {
+    return NextResponse.json({ success: false, error: 'Invalid leadId — must be a UUID' }, { status: 400 })
+  }
 
   // ── Idempotency guard — prevent duplicate sends from double-click ─────────────
   // Check if an outreach email was already sent for this lead in the last 5 minutes.
@@ -62,20 +69,35 @@ export async function POST(req) {
     if (recentSend?.length > 0) {
       return NextResponse.json({ success: true, deduplicated: true })
     }
+
+    // Block sends to unsubscribed or bounced leads
+    const { data: leadRow } = await supabaseCheck.from('leads').select('status').eq('id', leadId).single()
+    if (leadRow?.status === 'unsubscribed' || leadRow?.status === 'bounced') {
+      return NextResponse.json({ success: false, error: `Lead is ${leadRow.status} — email blocked` }, { status: 422 })
+    }
   }
 
   const cleanBody = stripSignOff(body)
-  const trackingUrl = `https://sales-system-blendery.vercel.app/api/track-open/${leadId}`
-  const unsubscribeUrl = `https://sales-system-blendery.vercel.app/api/unsubscribe/${leadId}`
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://sales-system-blendery.vercel.app'
+  const trackingUrl = `${appUrl}/api/track-open/${leadId}`
+  const unsubscribeUrl = `${appUrl}/api/unsubscribe/${leadId}`
+  const siteUrl = 'https://varghese-antony.netlify.app'
+  const shareMsg = encodeURIComponent(`Thought this might be useful for you: ${siteUrl}`)
+  const waUrl = `https://wa.me/?text=${shareMsg}`
+  const liUrl = `https://www.linkedin.com/in/varghese-antony-/`
+  const fwdBody = encodeURIComponent(`Hey,\n\nThought of you when I saw this. He helps founders get out of the daily ops weeds so they can actually focus on growing the business.\n\n${siteUrl}\n\nIf it clicks, he has a 30 min call: cal.com/varghese-antony/30min\n\nMight be worth a quick look.\n`)
+  const fwdUrl = `mailto:?subject=${encodeURIComponent('Thought of you')}&body=${fwdBody}`
+  const noteUrl = `mailto:varghese.antonypt@gmail.com?subject=${encodeURIComponent('Note from your email')}&body=${encodeURIComponent('Hi Varghese,\n\n')}`
   const htmlEmail = `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8"/></head>
 <body style="margin:0;padding:32px 24px;background:#fff;font-family:Arial,sans-serif;">
-  <div style="max-width:580px;">
+  <div style="font-family:Arial,sans-serif;">
     ${bodyToHtml(cleanBody)}
-    <p style="margin:0 0 0;font-family:Arial,sans-serif;font-size:14px;color:#222;">Best,</p>
-    ${SIGNATURE_HTML}
-    <p style="margin:24px 0 0;font-family:Arial,sans-serif;font-size:11px;color:#aaa;line-height:1.6;">
-      Blendery Tech Solutions &middot; 26th Floor, Amber Gem Tower, UAE<br/>
+    <p style="margin:20px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#888;line-height:1.6;">
+      Know someone this might help? <a href="${fwdUrl}" style="color:#888;">Pass it on</a>, <a href="${waUrl}" style="color:#888;">share on WhatsApp</a> or <a href="${liUrl}" style="color:#888;">LinkedIn</a>. Not the right time? <a href="${noteUrl}" style="color:#888;">Drop me a note</a>.
+    </p>
+    <p style="margin:16px 0 0;font-family:Arial,sans-serif;font-size:11px;color:#aaa;line-height:1.6;">
+      Varghese Antony &middot; <a href="${siteUrl}" style="color:#aaa;text-decoration:none;">varghese-antony.netlify.app</a><br/>
       <a href="${unsubscribeUrl}" style="color:#aaa;text-decoration:underline;">Unsubscribe</a> from future emails.
     </p>
   </div>
@@ -91,13 +113,13 @@ export async function POST(req) {
 
   try {
     const info = await transporter.sendMail({
-      from: `"Varghese Antony | Blendery" <${process.env.SMTP_USER}>`,
+      from: `"Varghese Antony" <${process.env.SMTP_USER}>`,
       to, subject, html: htmlEmail,
     })
     const messageId = info.messageId || null
 
     const rawMsg = Buffer.from(
-      `From: "Varghese Antony | Blendery" <${process.env.SMTP_USER}>\r\n` +
+      `From: "Varghese Antony" <${process.env.SMTP_USER}>\r\n` +
       `To: ${to}\r\nSubject: ${subject}\r\nDate: ${new Date().toUTCString()}\r\n` +
       `MIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n` + htmlEmail
     )
