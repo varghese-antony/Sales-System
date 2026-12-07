@@ -964,7 +964,7 @@ async function checkIMAP() {
     const { ImapFlow } = await import('imapflow')
 
     const client = new ImapFlow({
-      host: 'imap.hostinger.com',
+      host: 'imap.gmail.com',
       port: 993,
       secure: true,
       auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
