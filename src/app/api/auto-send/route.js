@@ -55,10 +55,10 @@ cal.com/varghese-antony/30min`,
   return angles[variation % 2]
 }
 
-function buildEmailSubject(variation) {
+function buildEmailSubject(variation, first, co) {
   const subjects = [
-    'Quick question for you',
-    'Quick question',
+    first,
+    co,
   ]
   return subjects[variation % 2]
 }
@@ -374,7 +374,7 @@ export async function POST(request) {
         continue
       }
 
-      const subject = buildEmailSubject(variation)
+      const subject = buildEmailSubject(variation, first, co)
       const bodyText = buildEmailBody(variation, first, co, shortPain, proofStat, proofContext)
       const html = buildHtml(bodyText, lead.id, false) // no logo on cold step-1
 

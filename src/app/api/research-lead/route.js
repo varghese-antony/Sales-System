@@ -129,7 +129,7 @@ ${mirrorPhrase
   : `Had a look through the ${company} site earlier.${tagline ? ` "${tagline}" caught my attention.` : ''}`
 }
 
-Curious how much of your week actually goes into the work behind that versus the admin and process stuff that builds up around it. Things like ${shortPain}. Most founders I speak to don't realise how much time it's taking until someone maps it out.
+Curious how much of your week actually goes into that versus the admin stuff that builds up around it. Things like ${shortPain}. Most founders I speak to don't realise how much time it's taking until someone maps it out.
 
 Worked with ${proofContext} on the same thing. Got ${proofStat} back every week without changing their tools or bringing anyone new in.
 
@@ -150,11 +150,11 @@ ${hasSignal
   : `I've been looking at a few ${industry} businesses in ${country} and ${company} came up a couple of times.`
 }
 
-The reason I'm writing is that when things are moving fast, the back-end stuff, ${shortPain}, tends to pile up quietly. Teams patch it as they go because there's never a good moment to stop and fix it properly.
+When things are moving fast, the back-end stuff, ${shortPain}, tends to pile up quietly. Teams patch it as they go because there's never a good moment to stop and fix it properly.
 
 Not a big project. I come in, look at what's actually eating time, and fix it. Usually ${proofStat} comes back per week.
 
-Is that something that's on your radar at the moment?
+Is this on your radar?
 
 Varghese${SIG}`,
     },
@@ -186,7 +186,7 @@ Varghese${SIG}`,
 
 ${svc ? `Had a look at ${company} and the work you do around ${svc}.` : `Had a look at ${company}.`}
 
-Most ${industry} businesses I look at have the same thing going on — a lot of time disappearing into ${shortPain} and nobody has stopped to fix it because there is never a good moment to stop.
+Most ${industry} businesses I look at have the same thing going on. A lot of time disappearing into ${shortPain} and nobody has stopped to fix it because there is never a good moment to stop.
 
 Got 20 minutes to find out if it's the same story here?
 
