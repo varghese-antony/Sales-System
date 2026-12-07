@@ -1229,6 +1229,16 @@ export async function GET() {
   const critical = results.filter(r => r.status === 'fail')
   const allOk    = issues.length === 0
 
+  // Log this run to qa_runs (fire-and-forget — don't block response)
+  if (supabaseOk) {
+    supabase.from('qa_runs').insert({
+      ran_at: new Date().toISOString(),
+      checks: results.map(r => ({ name: r.name, status: r.status, message: r.message })),
+      fixes_applied: healed.map(r => ({ name: r.name, healed: r.healed })),
+      alert_sent: issues.length > 0,
+    }).then(() => {}).catch(() => {})
+  }
+
   // Send alert email — but throttle: only once per hour per check to avoid spam
   if (issues.length > 0 && supabaseOk) {
     const unthrottled = []
