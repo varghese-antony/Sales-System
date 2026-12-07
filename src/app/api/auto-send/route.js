@@ -57,11 +57,9 @@ https://cal.com/varghese-antony/30min`,
 }
 
 function buildEmailSubject(variation, first, co) {
-  const subjects = [
-    first,
-    co,
-  ]
-  return subjects[variation % 2]
+  // Angle B uses company name as subject — cap at 20 chars or fall back to first name
+  const coSubject = co.length <= 20 ? co : first
+  return [first, coSubject][variation % 2]
 }
 
 
