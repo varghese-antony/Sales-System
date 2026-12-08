@@ -64,7 +64,7 @@ function categoriseReply(subject = '', bodySnippet = '', fromAddr = '') {
 
 export async function GET() {
   const client = new ImapFlow({
-    host: 'imap.hostinger.com',
+    host: 'imap.gmail.com',
     port: 993,
     secure: true,
     auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
@@ -125,8 +125,36 @@ export async function GET() {
 
           const category = categoriseReply(subject, bodyText, fromAddr)
 
-          // Skip bounces entirely — we don't want to mark the lead as replied
-          if (category === 'bounce') continue
+          // Handle bounces separately — extract the original recipient from raw headers
+          // Bounces come FROM mailer-daemon, not from the lead, so msg.from won't match.
+          // We need the address we originally sent TO (Final-Recipient or the To: header).
+          if (category === 'bounce') {
+            let originalTo = null
+            if (msg.source) {
+              const raw = msg.source.toString()
+              const finalRecipient = raw.match(/Final-Recipient:\s*rfc822;\s*([^\r\n]+)/i)
+              if (finalRecipient) {
+                originalTo = finalRecipient[1].trim().toLowerCase()
+              } else {
+                const toHeader = raw.match(/^To:\s*([^\r\n]+)/im)
+                if (toHeader) {
+                  const toMatch = toHeader[1].match(/([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})/)
+                  if (toMatch) originalTo = toMatch[1].toLowerCase()
+                }
+              }
+            }
+            messages.push({
+              uid: msg.uid,
+              from: originalTo || fromAddr,
+              fromName: fromName || fromAddr,
+              subject,
+              date: date instanceof Date ? date.toISOString() : new Date(date).toISOString(),
+              seen,
+              snippet: bodyText.slice(0, 300),
+              category: 'bounce',
+            })
+            continue
+          }
 
           messages.push({
             uid: msg.uid,
@@ -182,6 +210,19 @@ export async function GET() {
     let autoClosedSequences = 0
 
     for (const [leadId, category] of Object.entries(leadCategoryMap)) {
+      if (category === 'bounce') {
+        // Bounce: close sequence, clear email, mark lead as bounced
+        // This stops follow-ups going to a dead address (protects domain reputation)
+        await supabase.from('sequences')
+          .update({ replied: false, complete: true })
+          .eq('lead_id', leadId).eq('complete', false)
+        await supabase.from('leads')
+          .update({ status: 'bounced', email: null })
+          .eq('id', leadId)
+        autoClosedSequences++
+        continue
+      }
+
       if (category === 'ooo') {
         // OOO: delay the next follow-up by 7 days (don't mark replied or complete)
         const oooDelay = new Date()

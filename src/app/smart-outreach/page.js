@@ -791,7 +791,7 @@ export default function SmartOutreach() {
             <div style={{padding:'20px 24px 16px',borderBottom:'1px solid rgba(255,255,255,0.05)',display:'flex',justifyContent:'space-between',alignItems:'center',flexShrink:0}}>
               <div>
                 <div style={{fontSize:16,fontWeight:700,color:'#fff'}}>Replies Inbox</div>
-                <div style={{fontSize:12,color:'#4A4F6A',marginTop:3}}>Emails sent back to antonyv@blendery.tech from your leads</div>
+                <div style={{fontSize:12,color:'#4A4F6A',marginTop:3}}>Emails sent back to varghese.antonypt@gmail.com from your leads</div>
               </div>
               <button onClick={loadReplies} disabled={repliesLoading} style={{
                 display:'flex',alignItems:'center',gap:6,padding:'7px 14px',borderRadius:8,
@@ -1340,7 +1340,7 @@ export default function SmartOutreach() {
                                 }}>
                                   {emailSending
                                     ? <><span style={{display:'inline-block',width:13,height:13,border:'2px solid #00F6FF',borderTopColor:'transparent',borderRadius:'50%',animation:'spin 0.7s linear infinite'}}/>Sending...</>
-                                    : emailSent?'✓ Email Sent!':'✉ Send Email from antonyv@blendery.tech'}
+                                    : emailSent?'✓ Email Sent!':'✉ Send Email'}
                                 </button>
                                 <button onClick={saveEmail} style={{padding:'11px 18px',borderRadius:9,border:'1px solid rgba(255,255,255,0.08)',background:'rgba(255,255,255,0.03)',color:emailSaved?'#22d3a5':'#4A4F6A',fontSize:12,fontWeight:600,cursor:'pointer'}}>
                                   {emailSaved?'✓ Saved':'Save Draft'}
