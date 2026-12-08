@@ -23,6 +23,7 @@ export default function Dashboard() {
   const [loading, setLoading]   = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshMsg, setRefreshMsg] = useState(null)
+  const [dismissed, setDismissed] = useState(new Set())
 
   // Cleanup state
   const [cleanupPreview, setCleanupPreview]       = useState(null)
@@ -117,30 +118,46 @@ export default function Dashboard() {
   const ActionCard = ({ seq, type }) => {
     const lead = seq.lead
     if (!lead) return null
+    if (dismissed.has(seq.id)) return null
     const isReply = type === 'reply'
     const accent = isReply ? '34,211,165' : '248,113,113'
     const pill   = isReply ? '💬 Replied' : '📬 F/U Due'
+    const leadId = lead.id || seq.lead_id
     return (
-      <Link href="/smart-outreach" style={{
-        display:'flex',justifyContent:'space-between',alignItems:'center',
-        padding:'12px 16px',borderRadius:10,marginBottom:6,textDecoration:'none',
-        background:`rgba(${accent},0.04)`,border:`1px solid rgba(${accent},0.12)`,
-        transition:'all 0.15s',
+      <div style={{
+        display:'flex',alignItems:'center',gap:8,marginBottom:6,
       }}>
-        <div style={{flex:1,minWidth:0}}>
-          <div style={{fontSize:13,fontWeight:700,color:'#e8ecf0',marginBottom:2,...b}}>{lead.full_name}</div>
-          <div style={{fontSize:11,color:'#4A4F6A',...b}}>{lead.company}</div>
-        </div>
-        <div style={{display:'flex',alignItems:'center',gap:8,flexShrink:0,marginLeft:12}}>
-          <span style={{fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:99,
-            background:`rgba(${accent},0.1)`,color:`rgb(${accent})`}}>{pill}</span>
-          <span style={{fontSize:11,color:`rgb(${accent})`}}>→</span>
-        </div>
-      </Link>
+        <Link href={`/smart-outreach?lead=${leadId}`} style={{
+          flex:1,display:'flex',justifyContent:'space-between',alignItems:'center',
+          padding:'12px 16px',borderRadius:10,textDecoration:'none',
+          background:`rgba(${accent},0.04)`,border:`1px solid rgba(${accent},0.12)`,
+          transition:'all 0.15s',
+        }}>
+          <div style={{flex:1,minWidth:0}}>
+            <div style={{fontSize:13,fontWeight:700,color:'#e8ecf0',marginBottom:2,...b}}>{lead.full_name || lead.company}</div>
+            <div style={{fontSize:11,color:'#4A4F6A',...b}}>{lead.company}</div>
+          </div>
+          <div style={{display:'flex',alignItems:'center',gap:8,flexShrink:0,marginLeft:12}}>
+            <span style={{fontSize:10,fontWeight:700,padding:'2px 8px',borderRadius:99,
+              background:`rgba(${accent},0.1)`,color:`rgb(${accent})`}}>{pill}</span>
+            <span style={{fontSize:11,color:`rgb(${accent})`}}>→</span>
+          </div>
+        </Link>
+        <button
+          onClick={() => setDismissed(prev => new Set([...prev, seq.id]))}
+          title="Dismiss"
+          style={{
+            flexShrink:0,width:28,height:28,borderRadius:8,border:'1px solid rgba(255,255,255,0.06)',
+            background:'rgba(255,255,255,0.03)',color:'#4A4F6A',cursor:'pointer',
+            fontSize:14,display:'flex',alignItems:'center',justifyContent:'center',
+          }}>×</button>
+      </div>
     )
   }
 
-  const hasActions = dueToday.length > 0 || repliedSeqs.length > 0
+  const visibleReplied  = repliedSeqs.filter(s => !dismissed.has(s.id))
+  const visibleDue      = dueToday.filter(s => !dismissed.has(s.id))
+  const hasActions = visibleDue.length > 0 || visibleReplied.length > 0
 
   return (
     <div style={S.page}>
@@ -196,11 +213,11 @@ export default function Dashboard() {
           <div style={{display:'flex',alignItems:'center',gap:10,marginBottom:14}}>
             <div style={{fontSize:14,fontWeight:700,color:'#fff'}}>Needs Your Attention</div>
             <span style={{fontSize:10,fontWeight:800,padding:'2px 9px',borderRadius:99,background:'rgba(248,113,113,0.12)',color:'#f87171'}}>
-              {dueToday.length + repliedSeqs.length}
+              {visibleDue.length + visibleReplied.length}
             </span>
           </div>
-          {repliedSeqs.map(s => <ActionCard key={s.id} seq={s} type="reply" />)}
-          {dueToday.map(s => <ActionCard key={s.id} seq={s} type="followup" />)}
+          {visibleReplied.map(s => <ActionCard key={s.id} seq={s} type="reply" />)}
+          {visibleDue.map(s => <ActionCard key={s.id} seq={s} type="followup" />)}
         </div>
       )}
 
