@@ -191,6 +191,131 @@ function SequencesOverview({ sequences, onSelectLead, b={} }) {
   )
 }
 
+function CommandCenter({ sequences, leads, recentSends, loading, onSelectLead, onGoTo, b={} }) {
+  const now = new Date()
+  const todayStart = new Date(); todayStart.setHours(0,0,0,0)
+
+  const enriched = sequences.map(s => ({ ...s, lead: leads.find(l => l.id === s.lead_id) }))
+
+  const dueToday    = enriched.filter(s => !s.complete && !s.replied && new Date(s.next_due_at) <= now)
+  const repliedSeqs = enriched.filter(s => s.replied)
+  const openedSeqs  = enriched.filter(s => s.opened_at && !s.replied && !s.complete)
+  const sentToday   = recentSends.filter(s => new Date(s.created_at) >= todayStart)
+
+  const pipeline = {
+    new:          leads.filter(l => l.status === 'new').length,
+    contacted:    leads.filter(l => l.status === 'contacted').length,
+    interested:   leads.filter(l => l.status === 'interested').length,
+    client:       leads.filter(l => l.status === 'client').length,
+  }
+
+  const Stat = ({ value, label, color, onClick }) => (
+    <div onClick={onClick} style={{
+      flex:1,padding:'18px 20px',borderRadius:14,cursor:onClick?'pointer':'default',
+      background:'rgba(255,255,255,0.025)',border:`1px solid rgba(255,255,255,0.06)`,
+      transition:'all 0.15s',
+    }}
+      onMouseEnter={e=>{ if(onClick) e.currentTarget.style.borderColor=color }}
+      onMouseLeave={e=>{ if(onClick) e.currentTarget.style.borderColor='rgba(255,255,255,0.06)' }}
+    >
+      <div style={{fontSize:28,fontWeight:800,color,lineHeight:1,marginBottom:6}}>
+        {loading ? <span style={{fontSize:16,color:'#2a2d4a'}}>—</span> : value}
+      </div>
+      <div style={{fontSize:11,color:'#4A4F6A',fontWeight:600,textTransform:'uppercase',letterSpacing:'0.06em'}}>{label}</div>
+    </div>
+  )
+
+  const ActionCard = ({ seq, type }) => {
+    const lead = seq.lead
+    if (!lead) return null
+    const isReply = type === 'reply'
+    const accent = isReply ? '34,211,165' : '248,113,113'
+    const pill = isReply ? '💬 Replied — needs response' : '📬 Follow-up due'
+    return (
+      <div style={{
+        display:'flex',justifyContent:'space-between',alignItems:'center',
+        padding:'14px 18px',borderRadius:12,marginBottom:8,
+        background:`rgba(${accent},0.04)`,border:`1px solid rgba(${accent},0.12)`,
+      }}>
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{fontSize:13,fontWeight:700,color:'#e8ecf0',marginBottom:3,...b}}>{lead.full_name}</div>
+          <div style={{fontSize:11,color:'#4A4F6A',...b}}>{lead.company}</div>
+          <div style={{fontSize:10,marginTop:5,padding:'2px 8px',borderRadius:99,display:'inline-block',
+            background:`rgba(${accent},0.1)`,color:`rgb(${accent})`,fontWeight:700}}>{pill}</div>
+        </div>
+        <button onClick={() => onSelectLead(lead)} style={{
+          marginLeft:14,padding:'8px 16px',borderRadius:8,cursor:'pointer',fontSize:12,fontWeight:700,
+          border:`1px solid rgba(${accent},0.3)`,background:`rgba(${accent},0.1)`,color:`rgb(${accent})`,
+          flexShrink:0,
+        }}>Open →</button>
+      </div>
+    )
+  }
+
+  const hasActions = dueToday.length > 0 || repliedSeqs.length > 0
+
+  return (
+    <div style={{padding:'28px 32px',maxWidth:900}}>
+
+      {/* Greeting */}
+      <div style={{marginBottom:28}}>
+        <div style={{fontSize:20,fontWeight:800,color:'#fff',marginBottom:4}}>Good morning, Varghese</div>
+        <div style={{fontSize:12,color:'#4A4F6A'}}>Here&apos;s where your outreach stands today</div>
+      </div>
+
+      {/* Stats row */}
+      <div style={{display:'flex',gap:12,marginBottom:32,flexWrap:'wrap'}}>
+        <Stat value={sentToday.length}   label="Sent Today"      color="#a78bfa" />
+        <Stat value={repliedSeqs.length} label="Replies"         color="#22d3a5" onClick={repliedSeqs.length?()=>onSelectLead(repliedSeqs[0].lead):null} />
+        <Stat value={openedSeqs.length}  label="Opened"          color="#00F6FF" />
+        <Stat value={dueToday.length}    label="Follow-ups Due"  color="#f87171" onClick={dueToday.length?()=>onGoTo('sequences'):null} />
+      </div>
+
+      {/* Action queue */}
+      {hasActions && (
+        <div style={{marginBottom:32}}>
+          <div style={{fontSize:13,fontWeight:700,color:'#fff',marginBottom:14,display:'flex',alignItems:'center',gap:8}}>
+            Needs Your Action
+            <span style={{fontSize:10,padding:'2px 8px',borderRadius:99,background:'rgba(248,113,113,0.1)',color:'#f87171',fontWeight:800}}>
+              {dueToday.length + repliedSeqs.length}
+            </span>
+          </div>
+          {repliedSeqs.map(s => <ActionCard key={s.id} seq={s} type="reply" />)}
+          {dueToday.map(s => <ActionCard key={s.id} seq={s} type="followup" />)}
+        </div>
+      )}
+
+      {/* Pipeline */}
+      <div>
+        <div style={{fontSize:13,fontWeight:700,color:'#fff',marginBottom:14}}>Pipeline</div>
+        <div style={{display:'flex',gap:10}}>
+          {[
+            { label:'New leads',   value:pipeline.new,       color:'#a78bfa' },
+            { label:'Contacted',   value:pipeline.contacted,  color:'#60a5fa' },
+            { label:'Interested',  value:pipeline.interested, color:'#22d3a5' },
+            { label:'Clients',     value:pipeline.client,     color:'#00F6FF' },
+          ].map(p => (
+            <div key={p.label} style={{
+              flex:1,padding:'14px 16px',borderRadius:10,textAlign:'center',
+              background:'rgba(255,255,255,0.02)',border:'1px solid rgba(255,255,255,0.05)',
+            }}>
+              <div style={{fontSize:22,fontWeight:800,color:p.color,marginBottom:4}}>{p.value}</div>
+              <div style={{fontSize:10,color:'#4A4F6A',textTransform:'uppercase',letterSpacing:'0.06em',fontWeight:600}}>{p.label}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {!hasActions && !loading && (
+        <div style={{marginTop:28,padding:'18px 20px',borderRadius:12,background:'rgba(34,211,165,0.04)',border:'1px solid rgba(34,211,165,0.1)'}}>
+          <div style={{fontSize:13,fontWeight:700,color:'#22d3a5',marginBottom:4}}>All clear</div>
+          <div style={{fontSize:12,color:'#4A4F6A'}}>No follow-ups due and no replies waiting. Pick a lead from the left to send the next email.</div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function LiveFeed({ sequences, leads, recentSends, recentSendsLoading, recentSendsLoaded, onSelectLead, b={} }) {
   const now = new Date()
   const todayStart = new Date(); todayStart.setHours(0,0,0,0)
@@ -424,9 +549,11 @@ export default function SmartOutreach() {
     Promise.all([
       fetch('/api/leads').then(r => r.json()),
       fetch('/api/sequences').then(r => r.json()),
-    ]).then(([leadsData, seqData]) => {
+      fetch('/api/activity').then(r => r.json()),
+    ]).then(([leadsData, seqData, actData]) => {
       setLeads(leadsData.leads || [])
       setSequences(seqData.sequences || [])
+      if (actData.success) { setRecentSends(actData.recentSends || []); setRecentSendsLoaded(true) }
       setLoading(false)
     })
   }, [])
@@ -913,12 +1040,16 @@ export default function SmartOutreach() {
           </div>
 
         ) : !selected ? (
-          <div style={{flex:1,display:'flex',alignItems:'center',justifyContent:'center',flexDirection:'column',gap:12}}>
-            <div style={{fontSize:40}}>🎯</div>
-            <div style={{fontSize:15,fontWeight:700,color:'#fff'}}>Select a lead to begin</div>
-            <div style={{fontSize:12,color:'#4A4F6A',textAlign:'center',maxWidth:320,lineHeight:1.6}}>
-              Research the company → find their posts → send connection request → write DM or email
-            </div>
+          <div style={{flex:1,overflowY:'auto'}}>
+            <CommandCenter
+              sequences={sequences}
+              leads={leads}
+              recentSends={recentSends}
+              loading={loading}
+              onSelectLead={(lead) => selectLead(lead)}
+              onGoTo={(v) => setView(v)}
+              b={b}
+            />
           </div>
 
         ) : (
