@@ -289,10 +289,14 @@ export async function GET() {
     // ── Category-aware sequence and lead handling ─────────────────────────────
     // Group messages by lead + category (take the first/most-recent category per lead)
     const leadCategoryMap = {} // leadId → category
+    const leadMessageMap  = {} // leadId → representative incoming message
     for (const msg of messages) {
       const lead = leadMap[msg.from]
       if (!lead) continue
-      if (!leadCategoryMap[lead.id]) leadCategoryMap[lead.id] = msg.category
+      if (!leadCategoryMap[lead.id]) {
+        leadCategoryMap[lead.id] = msg.category
+        leadMessageMap[lead.id]  = msg
+      }
     }
 
     let autoClosedSequences = 0
@@ -365,6 +369,28 @@ export async function GET() {
         .neq('status', 'client')
       if (leadErr) await logError('check-replies', 'lead-status-update-failed', leadErr, { leadId })
       autoClosedSequences++
+
+      // Store the incoming reply content in the outreach timeline
+      const incomingMsg = leadMessageMap[leadId]
+      if (incomingMsg) {
+        const { data: existingReply } = await supabase
+          .from('outreach')
+          .select('id')
+          .eq('lead_id', leadId)
+          .eq('type', 'reply_received')
+          .eq('subject', incomingMsg.subject)
+          .limit(1)
+        if (!existingReply || existingReply.length === 0) {
+          await supabase.from('outreach').insert({
+            lead_id: leadId,
+            type: 'reply_received',
+            subject: incomingMsg.subject,
+            message: incomingMsg.snippet,
+            status: 'received',
+            created_at: incomingMsg.date,
+          })
+        }
+      }
     }
 
     // Attach lead info + category to messages

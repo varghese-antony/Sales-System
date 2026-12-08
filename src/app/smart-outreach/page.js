@@ -379,6 +379,12 @@ export default function SmartOutreach() {
   const [repliesLoaded, setRepliesLoaded]   = useState(false)
   const [expandedReply, setExpandedReply]   = useState(null)
 
+  // Activity reply compose state
+  const [replyBody, setReplyBody]               = useState('')
+  const [replySending, setReplySending]         = useState(false)
+  const [replySent, setReplySent]               = useState(false)
+  const [expandedActivity, setExpandedActivity] = useState(new Set())
+
   // Live feed state
   const [recentSends, setRecentSends]           = useState([])
   const [recentSendsLoading, setRecentSendsLoading] = useState(false)
@@ -469,6 +475,7 @@ export default function SmartOutreach() {
     // If lead has no sequence, always start at Proof-first (variation 2)
     const existingSeq = seq || sequences.find(s => s.lead_id === lead.id)
     setVariation(existingSeq ? existingSeq.angle_number : 2)
+    setReplyBody(''); setReplySent(false); setExpandedActivity(new Set())
   }
 
   async function runResearch() {
@@ -1409,14 +1416,28 @@ export default function SmartOutreach() {
 
                     // LinkedIn events
                     if (selected.linkedin_requested_at) {
-                      events.push({ date: selected.linkedin_requested_at, type: 'linkedin', icon: '🔗', label: 'LinkedIn connection request sent', color: '#4a9eff', bg: 'rgba(74,158,255,0.06)', border: 'rgba(74,158,255,0.15)' })
+                      events.push({ date: selected.linkedin_requested_at, type: 'linkedin', icon: '🔗', label: 'LinkedIn connection request sent', color: '#4a9eff', bg: 'rgba(74,158,255,0.06)', border: 'rgba(74,158,255,0.15)', message: null })
                     }
                     if (selected.linkedin_status === 'connected') {
-                      events.push({ date: selected.linkedin_requested_at, type: 'linkedin', icon: '✅', label: 'LinkedIn connection accepted', color: '#22d3a5', bg: 'rgba(34,211,165,0.06)', border: 'rgba(34,211,165,0.15)' })
+                      events.push({ date: selected.linkedin_requested_at, type: 'linkedin', icon: '✅', label: 'LinkedIn connection accepted', color: '#22d3a5', bg: 'rgba(34,211,165,0.06)', border: 'rgba(34,211,165,0.15)', message: null })
                     }
 
-                    // Outreach emails + your own replies
+                    // Outreach emails, incoming replies, your own replies
                     outreach.forEach(o => {
+                      if (o.type === 'reply_received') {
+                        events.push({
+                          date: o.created_at,
+                          type: 'reply_received',
+                          icon: '📩',
+                          label: `${selected.full_name || 'Lead'} replied`,
+                          sub: o.subject ? `Subject: ${o.subject}` : null,
+                          message: o.message || null,
+                          color: '#fbbf24',
+                          bg: 'rgba(251,191,36,0.06)',
+                          border: 'rgba(251,191,36,0.2)',
+                        })
+                        return
+                      }
                       if (o.type === 'reply_sent') {
                         events.push({
                           date: o.created_at,
@@ -1424,6 +1445,7 @@ export default function SmartOutreach() {
                           icon: '↪',
                           label: 'You replied',
                           sub: o.subject ? `Subject: ${o.subject}` : null,
+                          message: o.message || null,
                           color: '#a78bfa',
                           bg: 'rgba(167,139,250,0.06)',
                           border: 'rgba(167,139,250,0.2)',
@@ -1437,6 +1459,7 @@ export default function SmartOutreach() {
                         icon: isFollowup ? '↩' : '✉',
                         label: isFollowup ? `Follow-up email sent` : `Initial email sent`,
                         sub: o.subject ? `Subject: ${o.subject}` : null,
+                        message: o.message || null,
                         status: o.status,
                         color: o.status==='sent' ? '#22d3a5' : '#f87171',
                         bg: o.status==='sent' ? 'rgba(34,211,165,0.06)' : 'rgba(248,113,113,0.06)',
@@ -1514,10 +1537,105 @@ export default function SmartOutreach() {
                                     {ev.status && ev.status!=='sent' && (
                                       <div style={{fontSize:11,color:'#f87171',marginTop:2}}>⚠ Status: {ev.status}</div>
                                     )}
+                                    {ev.message && (
+                                      <div style={{marginTop:6}}>
+                                        <button
+                                          onClick={() => setExpandedActivity(prev => {
+                                            const next = new Set(prev)
+                                            if (next.has(i)) next.delete(i); else next.add(i)
+                                            return next
+                                          })}
+                                          style={{fontSize:11,color:'#4a9eff',background:'none',border:'none',cursor:'pointer',padding:0,textDecoration:'underline'}}
+                                        >
+                                          {expandedActivity.has(i) ? '▲ Hide message' : '▼ Show message'}
+                                        </button>
+                                        {expandedActivity.has(i) && (
+                                          <pre style={{
+                                            marginTop:8,padding:'12px 14px',borderRadius:8,
+                                            background:'rgba(0,0,0,0.3)',border:'1px solid rgba(255,255,255,0.06)',
+                                            fontSize:12,lineHeight:1.7,color:'#c8cad8',
+                                            whiteSpace:'pre-wrap',fontFamily:'monospace',wordBreak:'break-word',
+                                            maxHeight:220,overflowY:'auto',
+                                          }}>{ev.message}</pre>
+                                        )}
+                                      </div>
+                                    )}
                                   </div>
                                 </div>
                               ))}
                             </div>
+                          </div>
+                        )}
+
+                        {/* Reply compose — shown when lead has replied or is marked interested */}
+                        {(seq?.replied || selected.status === 'interested') && (
+                          <div style={{marginTop:28,padding:'20px',borderRadius:12,background:'rgba(167,139,250,0.04)',border:'1px solid rgba(167,139,250,0.15)'}}>
+                            <div style={{fontSize:12,fontWeight:700,color:'#a78bfa',textTransform:'uppercase',letterSpacing:'0.08em',marginBottom:12}}>
+                              📤 Reply to {selected.full_name}
+                            </div>
+                            <div style={{fontSize:12,color:'#4A4F6A',marginBottom:10}}>
+                              To: <span style={{color:'#c8cad8',...b}}>{selected.email}</span>
+                            </div>
+                            {replySent ? (
+                              <div style={{textAlign:'center',padding:'20px 0',color:'#22d3a5',fontWeight:600,fontSize:14}}>
+                                ✓ Reply sent successfully!
+                              </div>
+                            ) : (
+                              <>
+                                <textarea
+                                  value={replyBody}
+                                  onChange={e => setReplyBody(e.target.value)}
+                                  placeholder="Type your reply here…"
+                                  style={{
+                                    width:'100%',minHeight:120,padding:'10px 12px',
+                                    borderRadius:8,border:'1px solid rgba(255,255,255,0.1)',
+                                    background:'rgba(255,255,255,0.03)',color:'#e8ecf0',
+                                    fontSize:13,lineHeight:1.7,resize:'vertical',boxSizing:'border-box',
+                                    fontFamily:'inherit',outline:'none',
+                                  }}
+                                />
+                                <div style={{marginTop:10,display:'flex',justifyContent:'flex-end'}}>
+                                  <button
+                                    onClick={async () => {
+                                      if (!replyBody.trim() || replySending) return
+                                      setReplySending(true)
+                                      try {
+                                        const replySubject = `Re: ${seq?.original_subject || selected.company || ''}`
+                                        const res = await fetch('/api/reply-email', {
+                                          method: 'POST',
+                                          headers: {'Content-Type':'application/json'},
+                                          body: JSON.stringify({
+                                            leadId: selected.id,
+                                            to: selected.email,
+                                            subject: replySubject,
+                                            body: replyBody,
+                                            inReplyTo: seq?.original_message_id || undefined,
+                                            references: seq?.original_message_id || undefined,
+                                          }),
+                                        })
+                                        const data = await res.json()
+                                        if (data.success) {
+                                          setReplySent(true)
+                                          setReplyBody('')
+                                          loadActivity(selected)
+                                        }
+                                      } catch {}
+                                      setReplySending(false)
+                                    }}
+                                    disabled={replySending || !replyBody.trim()}
+                                    style={{
+                                      padding:'9px 20px',borderRadius:8,
+                                      cursor: replySending || !replyBody.trim() ? 'not-allowed' : 'pointer',
+                                      background: replySending || !replyBody.trim() ? 'rgba(167,139,250,0.3)' : 'rgba(167,139,250,0.2)',
+                                      color:'#a78bfa',border:'1px solid rgba(167,139,250,0.4)',
+                                      fontSize:13,fontWeight:600,
+                                    }}
+                                  >
+                                    {replySending ? 'Sending…' : 'Send Reply →'}
+                                  </button>
+                                </div>
+                              </>
+                            )}
                           </div>
                         )}
                       </div>
