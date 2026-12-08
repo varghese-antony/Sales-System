@@ -1392,8 +1392,21 @@ export default function SmartOutreach() {
                       events.push({ date: selected.linkedin_requested_at, type: 'linkedin', icon: '✅', label: 'LinkedIn connection accepted', color: '#22d3a5', bg: 'rgba(34,211,165,0.06)', border: 'rgba(34,211,165,0.15)' })
                     }
 
-                    // Outreach emails
+                    // Outreach emails + your own replies
                     outreach.forEach(o => {
+                      if (o.type === 'reply_sent') {
+                        events.push({
+                          date: o.created_at,
+                          type: 'reply_sent',
+                          icon: '↪',
+                          label: 'You replied',
+                          sub: o.subject ? `Subject: ${o.subject}` : null,
+                          color: '#a78bfa',
+                          bg: 'rgba(167,139,250,0.06)',
+                          border: 'rgba(167,139,250,0.2)',
+                        })
+                        return
+                      }
                       const isFollowup = o.type === 'followup' || (o.subject||'').startsWith('Re:')
                       events.push({
                         date: o.created_at,

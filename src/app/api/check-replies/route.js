@@ -177,6 +177,53 @@ export async function GET() {
     // Sort newest first
     messages.sort((a, b) => new Date(b.date) - new Date(a.date))
 
+    // ── Check Sent folder for Varghese's own replies TO leads ───────────────
+    // Gmail labels Sent mail as [Gmail]/Sent Mail
+    let sentReplies = []
+    try {
+      const sentLock = await client.getMailboxLock('[Gmail]/Sent Mail')
+      try {
+        const sinceSent = new Date()
+        sinceSent.setDate(sinceSent.getDate() - 60)
+        const sentUids = await client.search({ since: sinceSent }, { uid: true })
+        const recentSent = sentUids.slice(-50)
+
+        for await (const msg of client.fetch(recentSent, {
+          envelope: true,
+          source: true,
+        }, { uid: true })) {
+          try {
+            const toAddr = msg.envelope?.to?.[0]?.address?.toLowerCase() || ''
+            const subject = decodeWords(msg.envelope?.subject || '')
+            const date = msg.envelope?.date || new Date()
+            if (!toAddr) continue
+
+            let bodyText = ''
+            if (msg.source) {
+              const raw = msg.source.toString()
+              const bodyStart = raw.indexOf('\r\n\r\n')
+              if (bodyStart !== -1) {
+                bodyText = raw.slice(bodyStart + 4)
+                  .replace(/=\r\n/g, '')
+                  .replace(/=([0-9A-F]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+                bodyText = stripHtml(bodyText).slice(0, 500)
+              }
+            }
+
+            sentReplies.push({
+              to: toAddr,
+              subject,
+              date: date instanceof Date ? date.toISOString() : new Date(date).toISOString(),
+              snippet: bodyText.slice(0, 300),
+            })
+          } catch {}
+        }
+      } finally {
+        sentLock.release()
+      }
+    } catch {}
+    // ── End Sent folder check ─────────────────────────────────────────────────
+
     // Match messages against leads in Supabase
     const supabase = createClient(
       process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -196,6 +243,47 @@ export async function GET() {
           if (lead.email) leadMap[lead.email.toLowerCase()] = lead
         }
       }
+    }
+
+    // Also build leadMap for sent-to addresses
+    const sentToAddresses = [...new Set(sentReplies.map(s => s.to).filter(Boolean))]
+    if (sentToAddresses.length > 0) {
+      const { data: sentLeads } = await supabase
+        .from('leads')
+        .select('id, full_name, company, email')
+        .in('email', sentToAddresses)
+      if (sentLeads) {
+        for (const lead of sentLeads) {
+          if (lead.email) leadMap[lead.email.toLowerCase()] = lead
+        }
+      }
+    }
+
+    // Log Varghese's own sent replies to outreach table (avoid duplicates by subject+lead)
+    for (const sr of sentReplies) {
+      const lead = leadMap[sr.to]
+      if (!lead) continue
+      // Check if this exact outreach record already exists (same lead + subject + within 1 day)
+      const oneDayAgo = new Date(new Date(sr.date).getTime() - 60000).toISOString()
+      const oneDayAhead = new Date(new Date(sr.date).getTime() + 60000).toISOString()
+      const { data: existing } = await supabase
+        .from('outreach')
+        .select('id')
+        .eq('lead_id', lead.id)
+        .eq('type', 'reply_sent')
+        .eq('subject', sr.subject)
+        .gte('created_at', oneDayAgo)
+        .lte('created_at', oneDayAhead)
+        .limit(1)
+      if (existing && existing.length > 0) continue
+      await supabase.from('outreach').insert({
+        lead_id: lead.id,
+        type: 'reply_sent',
+        subject: sr.subject,
+        message: sr.snippet,
+        status: 'sent',
+        created_at: sr.date,
+      })
     }
 
     // ── Category-aware sequence and lead handling ─────────────────────────────
