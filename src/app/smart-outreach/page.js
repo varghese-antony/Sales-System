@@ -434,18 +434,25 @@ export default function SmartOutreach() {
       if (actData.success) { setRecentSends(actData.recentSends || []); setRecentSendsLoaded(true) }
       setLoading(false)
       // Auto-select lead if ?lead=<id> is in the URL (coming from Dashboard action cards)
-      // Opens Activity tab directly so Varghese sees the conversation history immediately
+      // Fetches the specific lead by ID directly — the visible list may be paginated (1000 rows max)
+      // so the lead might not be in allLeads even though it exists in the DB.
       const preSelectId = new URLSearchParams(window.location.search).get('lead')
       if (preSelectId) {
-        const target = allLeads.find(l => l.id === preSelectId)
-        if (target) {
-          const seq = allSeqs.find(s => s.lead_id === target.id)
-          setTimeout(() => {
-            selectLead(target, seq)
-            setStep('activity')
-            loadActivity(target)
-          }, 50)
-        }
+        fetch(`/api/leads?id=${preSelectId}`)
+          .then(r => r.json())
+          .then(data => {
+            const target = data.lead
+            if (!target) return
+            const seq = allSeqs.find(s => s.lead_id === target.id)
+            // Add to list if not already there (pagination gap)
+            setLeads(prev => prev.some(l => l.id === target.id) ? prev : [target, ...prev])
+            setTimeout(() => {
+              selectLead(target, seq)
+              setStep('activity')
+              loadActivity(target)
+            }, 50)
+          })
+          .catch(() => {})
       }
     })
   }, [])
