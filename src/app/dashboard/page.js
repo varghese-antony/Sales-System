@@ -20,6 +20,34 @@ export default function Dashboard() {
   const [runs, setRuns]       = useState([])
   const [loading, setLoading] = useState(true)
 
+  // Cleanup state
+  const [cleanupPreview, setCleanupPreview]   = useState(null)
+  const [cleanupLoading, setCleanupLoading]   = useState(false)
+  const [cleanupDone, setCleanupDone]         = useState(null)
+  const [cleanupConfirming, setCleanupConfirming] = useState(false)
+
+  async function loadCleanupPreview() {
+    setCleanupLoading(true)
+    const res = await fetch('/api/admin/cleanup-outreach')
+    const data = await res.json()
+    setCleanupPreview(data)
+    setCleanupLoading(false)
+  }
+
+  async function runCleanup() {
+    if (!cleanupPreview) return
+    setCleanupConfirming(true)
+    const res = await fetch('/api/admin/cleanup-outreach', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: true, before: cleanupPreview.suggestedCutoff }),
+    })
+    const data = await res.json()
+    setCleanupDone(data)
+    setCleanupConfirming(false)
+    setCleanupPreview(null)
+  }
+
   useEffect(() => {
     async function load() {
       const today = new Date().toISOString().split('T')[0]
@@ -194,14 +222,57 @@ export default function Dashboard() {
           <div style={S.card}>
             <div style={{fontSize:14,fontWeight:600,color:'#fff',marginBottom:12}}>Quick Actions</div>
             {[
-              {href:'/leads',    label:'View All Leads',   color:'#00F6FF', bg:'rgba(0,246,255,0.08)',   border:'rgba(0,246,255,0.18)'},
-              {href:'/outreach', label:'Write Email',      color:'#60a5fa', bg:'rgba(96,165,250,0.08)',  border:'rgba(96,165,250,0.15)'},
-              {href:'/pipeline', label:'View Pipeline',    color:'#a78bfa', bg:'rgba(167,139,250,0.08)', border:'rgba(167,139,250,0.15)'},
+              {href:'/leads',         label:'View All Leads',   color:'#00F6FF', bg:'rgba(0,246,255,0.08)',   border:'rgba(0,246,255,0.18)'},
+              {href:'/smart-outreach',label:'Smart Outreach',   color:'#60a5fa', bg:'rgba(96,165,250,0.08)',  border:'rgba(96,165,250,0.15)'},
+              {href:'/pipeline',      label:'View Pipeline',    color:'#a78bfa', bg:'rgba(167,139,250,0.08)', border:'rgba(167,139,250,0.15)'},
             ].map(a => (
               <Link key={a.href} href={a.href} style={{display:'flex',alignItems:'center',gap:10,padding:'10px 14px',borderRadius:10,background:a.bg,border:`1px solid ${a.border}`,textDecoration:'none',marginBottom:6,color:a.color,fontSize:13,fontWeight:500}}>
                 {a.label}
               </Link>
             ))}
+          </div>
+
+          {/* Data Cleanup */}
+          <div style={{...S.card, borderColor:'rgba(248,113,113,0.1)'}}>
+            <div style={{fontSize:14,fontWeight:600,color:'#fff',marginBottom:4}}>Old Data Cleanup</div>
+            <div style={{fontSize:11,color:'#4A4F6A',marginBottom:14}}>Remove old Blendery-era email records. Leads are kept — only sent email logs are deleted.</div>
+
+            {cleanupDone ? (
+              <div style={{padding:'14px',borderRadius:10,background:'rgba(34,211,165,0.06)',border:'1px solid rgba(34,211,165,0.2)'}}>
+                <div style={{fontSize:13,fontWeight:700,color:'#22d3a5',marginBottom:4}}>✓ Cleanup complete</div>
+                <div style={{fontSize:12,color:'#4A4F6A'}}>{cleanupDone.deleted} old outreach records deleted. All leads preserved.</div>
+              </div>
+            ) : cleanupPreview ? (
+              <div>
+                <div style={{padding:'12px 14px',borderRadius:10,background:'rgba(248,113,113,0.04)',border:'1px solid rgba(248,113,113,0.12)',marginBottom:12}}>
+                  <div style={{fontSize:12,color:'#f87171',fontWeight:700,marginBottom:6}}>Preview: What will be deleted</div>
+                  <div style={{fontSize:11,color:'#c8cad8',marginBottom:3}}>Records before <strong>{cleanupPreview.suggestedCutoff}</strong></div>
+                  <div style={{fontSize:11,color:'#4A4F6A',marginBottom:3}}>Old records: <strong style={{color:'#f87171'}}>{cleanupPreview.oldCount}</strong> of {cleanupPreview.total} total</div>
+                  {cleanupPreview.oldestRecords?.length > 0 && (
+                    <div style={{fontSize:10,color:'#2a2d4a',marginTop:8}}>
+                      Oldest: {new Date(cleanupPreview.oldestRecords[0].created_at).toLocaleDateString('en-GB')} · &ldquo;{cleanupPreview.oldestRecords[0].subject?.slice(0,40)||'(no subject)'}&rdquo;
+                    </div>
+                  )}
+                </div>
+                <div style={{display:'flex',gap:8}}>
+                  <button onClick={runCleanup} disabled={cleanupConfirming} style={{
+                    flex:1,padding:'9px',borderRadius:9,cursor:cleanupConfirming?'not-allowed':'pointer',fontSize:12,fontWeight:700,
+                    background:'rgba(248,113,113,0.12)',border:'1px solid rgba(248,113,113,0.3)',color:'#f87171',
+                    opacity:cleanupConfirming?0.6:1,
+                  }}>{cleanupConfirming?'Deleting…':'Delete Old Records'}</button>
+                  <button onClick={()=>setCleanupPreview(null)} style={{
+                    padding:'9px 14px',borderRadius:9,cursor:'pointer',fontSize:12,
+                    background:'rgba(255,255,255,0.03)',border:'1px solid rgba(255,255,255,0.08)',color:'#4A4F6A',
+                  }}>Cancel</button>
+                </div>
+              </div>
+            ) : (
+              <button onClick={loadCleanupPreview} disabled={cleanupLoading} style={{
+                width:'100%',padding:'10px',borderRadius:9,cursor:cleanupLoading?'not-allowed':'pointer',
+                background:'rgba(248,113,113,0.06)',border:'1px solid rgba(248,113,113,0.15)',
+                color:'#f87171',fontSize:12,fontWeight:600,opacity:cleanupLoading?0.6:1,
+              }}>{cleanupLoading?'Loading preview…':'Preview Old Records →'}</button>
+            )}
           </div>
         </div>
       </div>
