@@ -21,6 +21,8 @@ export default function Dashboard() {
   const [sequences, setSequences] = useState([])
   const [recentSends, setRecentSends] = useState([])
   const [loading, setLoading]   = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshMsg, setRefreshMsg] = useState(null)
 
   // Cleanup state
   const [cleanupPreview, setCleanupPreview]       = useState(null)
@@ -28,35 +30,56 @@ export default function Dashboard() {
   const [cleanupDone, setCleanupDone]             = useState(null)
   const [cleanupConfirming, setCleanupConfirming] = useState(false)
 
-  useEffect(() => {
-    async function load() {
-      const today = new Date().toISOString().split('T')[0]
-      const [dashRes, seqRes, actRes] = await Promise.all([
-        fetch('/api/dashboard').then(r => r.json()),
-        fetch('/api/sequences').then(r => r.json()),
-        fetch('/api/activity').then(r => r.json()),
-      ])
-
-      if (dashRes.leads) {
-        const allLeads = dashRes.leads
-        const todayLeads = allLeads.filter(l => l.created_at?.startsWith(today))
-        setStats({
-          total:        allLeads.length,
-          new:          allLeads.filter(l => l.status === 'new').length,
-          contacted:    allLeads.filter(l => l.status === 'contacted').length,
-          interested:   allLeads.filter(l => l.status === 'interested').length,
-          clients:      allLeads.filter(l => l.status === 'client').length,
-          today:        todayLeads.length,
-          needsContact: allLeads.filter(l => l.status === 'new' && l.email).length,
-        })
-        setLeads(allLeads.slice(0, 7))
-      }
-      if (seqRes.success) setSequences(seqRes.sequences || [])
-      if (actRes.success) setRecentSends(actRes.recentSends || [])
-      setLoading(false)
+  async function loadAll() {
+    const today = new Date().toISOString().split('T')[0]
+    const [dashRes, seqRes, actRes] = await Promise.all([
+      fetch('/api/dashboard').then(r => r.json()),
+      fetch('/api/sequences').then(r => r.json()),
+      fetch('/api/activity').then(r => r.json()),
+    ])
+    if (dashRes.leads) {
+      const allLeads = dashRes.leads
+      const todayLeads = allLeads.filter(l => l.created_at?.startsWith(today))
+      setStats({
+        total:        allLeads.length,
+        new:          allLeads.filter(l => l.status === 'new').length,
+        contacted:    allLeads.filter(l => l.status === 'contacted').length,
+        interested:   allLeads.filter(l => l.status === 'interested').length,
+        clients:      allLeads.filter(l => l.status === 'client').length,
+        today:        todayLeads.length,
+        needsContact: allLeads.filter(l => l.status === 'new' && l.email).length,
+      })
+      setLeads(allLeads.slice(0, 7))
     }
-    load()
+    if (seqRes.success) setSequences(seqRes.sequences || [])
+    if (actRes.success) setRecentSends(actRes.recentSends || [])
+  }
+
+  useEffect(() => {
+    loadAll().then(() => setLoading(false))
   }, [])
+
+  async function checkReplies() {
+    setRefreshing(true)
+    setRefreshMsg(null)
+    try {
+      const res = await fetch('/api/check-replies')
+      const data = await res.json()
+      const closed = data.autoClosedSequences || 0
+      const msgs   = (data.messages || []).length
+      setRefreshMsg(
+        closed > 0
+          ? `${closed} new repl${closed === 1 ? 'y' : 'ies'} found — statuses updated`
+          : msgs > 0
+            ? `Checked ${msgs} message${msgs === 1 ? '' : 's'} — no new replies`
+            : 'Inbox checked — nothing new'
+      )
+      await loadAll()
+    } catch {
+      setRefreshMsg('Could not reach inbox — check connection')
+    }
+    setRefreshing(false)
+  }
 
   // Derive outreach state from sequences
   const now = new Date()
@@ -127,8 +150,27 @@ export default function Dashboard() {
           <span style={{width:7,height:7,borderRadius:'50%',background:'#00F6FF',boxShadow:'0 0 6px rgba(0,246,255,0.6)',display:'inline-block',marginRight:4}}/>
           <span style={{fontSize:11,color:'#2a2d4a'}}>Live · {new Date().toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</span>
         </div>
-        <h1 style={S.h1}>Good morning, Varghese</h1>
-        <p style={S.sub}>Here&apos;s where everything stands today.</p>
+        <div style={{display:'flex',alignItems:'flex-start',justifyContent:'space-between',gap:16}}>
+          <div>
+            <h1 style={S.h1}>Good morning, Varghese</h1>
+            <p style={S.sub}>Here&apos;s where everything stands today.</p>
+          </div>
+          <div style={{display:'flex',flexDirection:'column',alignItems:'flex-end',gap:6,flexShrink:0}}>
+            <button onClick={checkReplies} disabled={refreshing} style={{
+              display:'flex',alignItems:'center',gap:7,
+              padding:'9px 16px',borderRadius:10,cursor:refreshing?'not-allowed':'pointer',
+              background:'rgba(34,211,165,0.08)',border:'1px solid rgba(34,211,165,0.2)',
+              color:'#22d3a5',fontSize:12,fontWeight:700,opacity:refreshing?0.6:1,
+              transition:'all 0.15s',
+            }}>
+              <span style={{fontSize:14,lineHeight:1}}>{refreshing ? '⟳' : '📬'}</span>
+              {refreshing ? 'Checking inbox…' : 'Check for Replies'}
+            </button>
+            {refreshMsg && (
+              <div style={{fontSize:11,color:'#22d3a5',textAlign:'right',maxWidth:200}}>{refreshMsg}</div>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* Outreach today stats */}

@@ -362,7 +362,7 @@ export async function GET() {
         .from('leads')
         .update({ status: 'interested' })
         .eq('id', leadId)
-        .eq('status', 'contacted')
+        .neq('status', 'client')
       if (leadErr) await logError('check-replies', 'lead-status-update-failed', leadErr, { leadId })
       autoClosedSequences++
     }
