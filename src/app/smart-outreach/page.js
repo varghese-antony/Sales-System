@@ -191,6 +191,147 @@ function SequencesOverview({ sequences, onSelectLead, b={} }) {
   )
 }
 
+function LiveFeed({ sequences, leads, recentSends, recentSendsLoading, recentSendsLoaded, onSelectLead, b={} }) {
+  const now = new Date()
+  const todayStart = new Date(); todayStart.setHours(0,0,0,0)
+
+  const enriched = sequences.map(s => ({ ...s, lead: leads.find(l => l.id === s.lead_id) }))
+
+  const dueToday    = enriched.filter(s => !s.complete && !s.replied && new Date(s.next_due_at) <= now)
+  const repliedList = enriched.filter(s => s.replied)
+  const openedList  = enriched.filter(s => s.opened_at && !s.replied && !s.complete)
+
+  const sentToday = recentSends.filter(s => new Date(s.created_at) >= todayStart)
+  const sentEarlier = recentSends.filter(s => new Date(s.created_at) < todayStart)
+
+  const SectionHeader = ({ label, count, color }) => (
+    <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:12,marginTop:20}}>
+      <div style={{fontSize:12,fontWeight:700,color: color||'#fff',textTransform:'uppercase',letterSpacing:'0.07em'}}>{label}</div>
+      {count!==undefined&&<span style={{fontSize:10,fontWeight:800,padding:'2px 7px',borderRadius:99,background:'rgba(255,255,255,0.05)',color:'#4A4F6A'}}>{count}</span>}
+    </div>
+  )
+
+  const LeadRow = ({ seq, accent, pill }) => {
+    const name = seq.lead?.full_name || '—'
+    const co   = seq.lead?.company || '—'
+    const since = daysSince(seq.last_sent_at)
+    return (
+      <div onClick={() => seq.lead && onSelectLead(seq.lead)} style={{
+        display:'flex',justifyContent:'space-between',alignItems:'center',
+        padding:'12px 16px',borderRadius:10,marginBottom:6,cursor:seq.lead?'pointer':'default',
+        background:`rgba(${accent},0.04)`,border:`1px solid rgba(${accent},0.12)`,
+        transition:'all 0.15s',
+      }}
+        onMouseEnter={e => { if(seq.lead) e.currentTarget.style.background=`rgba(${accent},0.08)` }}
+        onMouseLeave={e => { if(seq.lead) e.currentTarget.style.background=`rgba(${accent},0.04)` }}
+      >
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{fontSize:13,fontWeight:600,color:'#e8ecf0',...b}}>{name}</div>
+          <div style={{fontSize:11,color:'#4A4F6A',marginTop:2,...b}}>{co}</div>
+        </div>
+        <div style={{display:'flex',alignItems:'center',gap:8,flexShrink:0,marginLeft:12}}>
+          <div style={{fontSize:11,color:'#4A4F6A'}}>{since===0?'today':since===1?'yesterday':`${since}d ago`}</div>
+          <div style={{padding:'3px 8px',borderRadius:99,fontSize:10,fontWeight:700,background:`rgba(${accent},0.1)`,color:`rgb(${accent})`}}>{pill}</div>
+        </div>
+      </div>
+    )
+  }
+
+  const SendRow = ({ send }) => {
+    const name = send.leads?.full_name || '—'
+    const co   = send.leads?.company || '—'
+    const timeAgo = daysSince(send.created_at)
+    const timeStr = timeAgo === 0 ? new Date(send.created_at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}) : timeAgo===1?'yesterday':`${timeAgo}d ago`
+    return (
+      <div style={{
+        display:'flex',justifyContent:'space-between',alignItems:'center',
+        padding:'10px 16px',borderRadius:10,marginBottom:6,
+        background:'rgba(255,255,255,0.02)',border:'1px solid rgba(255,255,255,0.05)',
+      }}>
+        <div style={{flex:1,minWidth:0}}>
+          <div style={{fontSize:13,fontWeight:500,color:'#e8ecf0',...b}}>{name}</div>
+          <div style={{fontSize:11,color:'#4A4F6A',marginTop:2,...b}}>{co}</div>
+        </div>
+        <div style={{display:'flex',alignItems:'center',gap:8,flexShrink:0,marginLeft:12}}>
+          <div style={{fontSize:11,color:'#4A4F6A',maxWidth:160,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{send.subject}</div>
+          <div style={{fontSize:11,color:'#4A4F6A',flexShrink:0}}>{timeStr}</div>
+        </div>
+      </div>
+    )
+  }
+
+  if (!recentSendsLoaded && !recentSendsLoading && sequences.length === 0) {
+    return (
+      <div style={{textAlign:'center',padding:'60px 0',color:'#4A4F6A'}}>
+        <div style={{fontSize:36,marginBottom:12}}>📡</div>
+        <div style={{fontSize:13}}>Click Refresh to load the feed</div>
+      </div>
+    )
+  }
+
+  const hasAnything = dueToday.length || repliedList.length || openedList.length || recentSends.length
+
+  if (!hasAnything && !recentSendsLoading) {
+    return (
+      <div style={{textAlign:'center',padding:'60px 0',color:'#4A4F6A'}}>
+        <div style={{fontSize:36,marginBottom:12}}>📡</div>
+        <div style={{fontSize:14,fontWeight:700,color:'#fff',marginBottom:6}}>Nothing to show yet</div>
+        <div style={{fontSize:12,lineHeight:1.6}}>Send your first email to see activity here</div>
+      </div>
+    )
+  }
+
+  return (
+    <div>
+      {/* Follow-ups due */}
+      {dueToday.length > 0 && (
+        <>
+          <SectionHeader label="Follow-ups Due" count={dueToday.length} color="#f87171"/>
+          {dueToday.map(s => <LeadRow key={s.id} seq={s} accent="248,113,113" pill="📬 F/U Due"/>)}
+        </>
+      )}
+
+      {/* Who replied */}
+      {repliedList.length > 0 && (
+        <>
+          <SectionHeader label="Replied" count={repliedList.length} color="#22d3a5"/>
+          {repliedList.map(s => <LeadRow key={s.id} seq={s} accent="34,211,165" pill="💬 Replied"/>)}
+        </>
+      )}
+
+      {/* Who opened */}
+      {openedList.length > 0 && (
+        <>
+          <SectionHeader label="Opened — not replied" count={openedList.length} color="#00F6FF"/>
+          {openedList.map(s => <LeadRow key={s.id} seq={s} accent="0,246,255" pill="👁 Opened"/>)}
+        </>
+      )}
+
+      {/* Sent today */}
+      {sentToday.length > 0 && (
+        <>
+          <SectionHeader label="Sent Today" count={sentToday.length} color="#a78bfa"/>
+          {sentToday.map(s => <SendRow key={s.id} send={s}/>)}
+        </>
+      )}
+
+      {/* Sent earlier this week */}
+      {sentEarlier.length > 0 && (
+        <>
+          <SectionHeader label="Sent This Week" count={sentEarlier.length} color="#4A4F6A"/>
+          {sentEarlier.map(s => <SendRow key={s.id} send={s}/>)}
+        </>
+      )}
+
+      {recentSendsLoading && (
+        <div style={{textAlign:'center',padding:'24px 0',color:'#4A4F6A'}}>
+          <span style={{display:'inline-block',width:16,height:16,border:'2px solid #f59e0b',borderTopColor:'transparent',borderRadius:'50%',animation:'spin 0.7s linear infinite'}}/>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function SmartOutreach() {
   const { demoMode } = useDemoMode()
   const b = demoMode ? { filter:'blur(6px)', userSelect:'none', pointerEvents:'none', transition:'filter 0.2s' } : {}
@@ -237,6 +378,11 @@ export default function SmartOutreach() {
   const [repliesLoaded, setRepliesLoaded]   = useState(false)
   const [expandedReply, setExpandedReply]   = useState(null)
 
+  // Live feed state
+  const [recentSends, setRecentSends]           = useState([])
+  const [recentSendsLoading, setRecentSendsLoading] = useState(false)
+  const [recentSendsLoaded, setRecentSendsLoaded]   = useState(false)
+
   async function loadSequences() {
     const res = await fetch('/api/sequences')
     const data = await res.json()
@@ -251,6 +397,16 @@ export default function SmartOutreach() {
       if (data.success) { setReplies(data.messages || []); setRepliesLoaded(true) }
     } catch {}
     setRepliesLoading(false)
+  }
+
+  async function loadFeed() {
+    setRecentSendsLoading(true)
+    try {
+      const res = await fetch('/api/activity')
+      const data = await res.json()
+      if (data.success) { setRecentSends(data.recentSends || []); setRecentSendsLoaded(true) }
+    } catch {}
+    setRecentSendsLoading(false)
   }
 
   async function loadActivity(lead) {
@@ -486,6 +642,7 @@ export default function SmartOutreach() {
   const pendingCount = leads.filter(l => l.linkedin_status==='requested').length
   const seqCount = sequences.filter(s => !s.complete && !s.replied).length
   const unreadCount = replies.filter(r => !r.seen).length
+  const dueCount = sequences.filter(s => !s.complete && !s.replied && new Date(s.next_due_at) <= new Date()).length
 
   // Current lead's sequence
   const currentSeq = selected ? sequences.find(s => s.lead_id === selected.id) : null
@@ -533,8 +690,9 @@ export default function SmartOutreach() {
               { key:'pending',   label:'⏳',      activeColor:'#fb923c', activeBg:'rgba(251,146,60,0.12)', count:pendingCount },
               { key:'sequences', label:'📊',      activeColor:'#a78bfa', activeBg:'rgba(167,139,250,0.12)', count:seqCount },
               { key:'replies',   label:'📬',      activeColor:'#22d3a5', activeBg:'rgba(34,211,165,0.12)', count:unreadCount },
+              { key:'feed',     label:'📡',      activeColor:'#f59e0b', activeBg:'rgba(245,158,11,0.12)',  count:dueCount },
             ].map(t=>(
-              <button key={t.key} onClick={()=>{ setView(t.key); if(t.key==='replies'&&!repliesLoaded) loadReplies() }} style={{
+              <button key={t.key} onClick={()=>{ setView(t.key); if(t.key==='replies'&&!repliesLoaded) loadReplies(); if(t.key==='feed') loadFeed() }} style={{
                 flex:1,padding:'6px 0',border:'none',borderRadius:6,cursor:'pointer',fontSize:11,fontWeight:600,
                 background:view===t.key ? t.activeBg : 'transparent',
                 color:view===t.key ? t.activeColor : '#4A4F6A',
@@ -554,6 +712,7 @@ export default function SmartOutreach() {
           {view==='pending'&&<div style={{fontSize:10,color:'#4A4F6A',textAlign:'center',marginTop:6}}>LinkedIn pending</div>}
           {view==='sequences'&&<div style={{fontSize:10,color:'#4A4F6A',textAlign:'center',marginTop:6}}>Email sequences</div>}
           {view==='replies'&&<div style={{fontSize:10,color:'#4A4F6A',textAlign:'center',marginTop:6}}>Inbox replies</div>}
+          {view==='feed'&&<div style={{fontSize:10,color:'#4A4F6A',textAlign:'center',marginTop:6}}>Live activity</div>}
         </div>
 
         <div style={{flex:1,overflowY:'auto',padding:'8px'}}>
@@ -720,6 +879,36 @@ export default function SmartOutreach() {
                   })}
                 </div>
               )}
+            </div>
+          </div>
+
+        ) : view==='feed' ? (
+          <div style={{flex:1,display:'flex',flexDirection:'column',overflow:'hidden'}}>
+            <div style={{padding:'20px 24px 16px',borderBottom:'1px solid rgba(255,255,255,0.05)',display:'flex',justifyContent:'space-between',alignItems:'center',flexShrink:0}}>
+              <div>
+                <div style={{fontSize:16,fontWeight:700,color:'#fff'}}>Live Activity Feed</div>
+                <div style={{fontSize:12,color:'#4A4F6A',marginTop:3}}>Real-time view — sent, opened, replied, and follow-ups due</div>
+              </div>
+              <button onClick={loadFeed} disabled={recentSendsLoading} style={{
+                display:'flex',alignItems:'center',gap:6,padding:'7px 14px',borderRadius:8,
+                border:'1px solid rgba(245,158,11,0.3)',background:'rgba(245,158,11,0.08)',
+                color:'#f59e0b',fontSize:12,fontWeight:600,cursor:recentSendsLoading?'not-allowed':'pointer',opacity:recentSendsLoading?0.6:1,
+              }}>
+                {recentSendsLoading
+                  ? <><span style={{display:'inline-block',width:10,height:10,border:'2px solid #f59e0b',borderTopColor:'transparent',borderRadius:'50%',animation:'spin 0.7s linear infinite'}}/>Loading...</>
+                  : '↻ Refresh'}
+              </button>
+            </div>
+            <div style={{flex:1,overflowY:'auto',padding:'16px 24px'}}>
+              <LiveFeed
+                sequences={sequences}
+                leads={leads}
+                recentSends={recentSends}
+                recentSendsLoading={recentSendsLoading}
+                recentSendsLoaded={recentSendsLoaded}
+                onSelectLead={(lead) => { selectLead(lead); setView('all') }}
+                b={b}
+              />
             </div>
           </div>
 
