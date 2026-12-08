@@ -1,6 +1,5 @@
 'use client'
-import { useEffect, useState, useCallback } from 'react'
-import { useSearchParams } from 'next/navigation'
+import { useEffect, useState } from 'react'
 import { useDemoMode } from '@/contexts/DemoModeContext'
 
 const statusStyle = {
@@ -337,8 +336,6 @@ function LiveFeed({ sequences, leads, recentSends, recentSendsLoading, recentSen
 export default function SmartOutreach() {
   const { demoMode } = useDemoMode()
   const b = demoMode ? { filter:'blur(6px)', userSelect:'none', pointerEvents:'none', transition:'filter 0.2s' } : {}
-  const searchParams = useSearchParams()
-  const preSelectId  = searchParams.get('lead')
   const [leads, setLeads]           = useState([])
   const [sequences, setSequences]   = useState([])
   const [selected, setSelected]     = useState(null)
@@ -437,6 +434,7 @@ export default function SmartOutreach() {
       if (actData.success) { setRecentSends(actData.recentSends || []); setRecentSendsLoaded(true) }
       setLoading(false)
       // Auto-select lead if ?lead=<id> is in the URL (coming from Dashboard action cards)
+      const preSelectId = new URLSearchParams(window.location.search).get('lead')
       if (preSelectId) {
         const target = allLeads.find(l => l.id === preSelectId)
         if (target) {
