@@ -434,12 +434,17 @@ export default function SmartOutreach() {
       if (actData.success) { setRecentSends(actData.recentSends || []); setRecentSendsLoaded(true) }
       setLoading(false)
       // Auto-select lead if ?lead=<id> is in the URL (coming from Dashboard action cards)
+      // Opens Activity tab directly so Varghese sees the conversation history immediately
       const preSelectId = new URLSearchParams(window.location.search).get('lead')
       if (preSelectId) {
         const target = allLeads.find(l => l.id === preSelectId)
         if (target) {
           const seq = allSeqs.find(s => s.lead_id === target.id)
-          setTimeout(() => selectLead(target, seq), 50)
+          setTimeout(() => {
+            selectLead(target, seq)
+            setStep('activity')
+            loadActivity(target)
+          }, 50)
         }
       }
     })
