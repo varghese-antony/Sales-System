@@ -14,7 +14,8 @@ export async function GET() {
   const { data: leads, error } = await supabase
     .from('leads')
     .select('id, full_name, first_name, company, email, industry, country, status, score, created_at, notes')
-    .order('created_at', { ascending: false })
+    .order('score', { ascending: false })
+    .range(0, 4999)
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
 
