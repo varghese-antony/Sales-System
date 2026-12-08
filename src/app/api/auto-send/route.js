@@ -97,7 +97,7 @@ const LOGO = `<img src="https://sales-system-blendery.vercel.app/blendery-logo.p
 
 // showLogo: false for initial cold email (step 1), true for follow-ups (step 2+)
 function buildHtml(bodyText, leadId, showLogo = false) {
-  const signatureHtml = `<p style="margin:0 0 4px 0;color:#1a1a1a;font-size:14px;line-height:1.6;"><a href="https://varghese-antony.netlify.app" style="color:#1a1a1a;text-decoration:none;">My work</a> &middot; <a href="https://linkedin.com/in/varghese-antony-/" style="color:#1a1a1a;text-decoration:none;">LinkedIn</a></p>`
+  const signatureHtml = `<p style="margin:0 0 4px 0;color:#1a1a1a;font-size:14px;line-height:1.6;"><a href="https://varghese-antony.netlify.app" style="color:#1a1a1a;">My work</a> &middot; <a href="https://linkedin.com/in/varghese-antony-/" style="color:#1a1a1a;">LinkedIn</a></p>`
   const processedBody = bodyText.replace('{{SIGNATURE}}', '\x00SIGNATURE\x00')
   const lines = processedBody.split('\n').map(l => {
     if (l === '\x00SIGNATURE\x00') return signatureHtml
@@ -117,12 +117,8 @@ function buildHtml(bodyText, leadId, showLogo = false) {
     ${lines}
     <br/>
     ${showLogo ? LOGO : ''}
-    <p style="margin:20px 0 0;font-family:Arial,sans-serif;font-size:13px;color:#888;line-height:1.6;">
-      Know someone this might help? <a href="${fwdUrl}" style="color:#888;">Pass it on</a>, <a href="${waUrl}" style="color:#888;">share on WhatsApp</a> or <a href="${liUrl}" style="color:#888;">LinkedIn</a>. Not the right time? <a href="${noteUrl}" style="color:#888;">Drop me a note</a>.
-    </p>
     <p style="margin:16px 0 0;font-family:Arial,sans-serif;font-size:11px;color:#aaa;line-height:1.6;">
-      Varghese Antony &middot; <a href="${siteUrl}" style="color:#aaa;text-decoration:none;">varghese-antony.netlify.app</a><br/>
-      <a href="${unsubscribeUrl}" style="color:#aaa;text-decoration:underline;">Unsubscribe</a> from future emails.
+      <a href="${unsubscribeUrl}" style="color:#aaa;text-decoration:underline;">Unsubscribe</a>
     </p>
     ${pixel}
   </div>`
