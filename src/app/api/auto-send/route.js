@@ -35,9 +35,7 @@ Looked at ${co} and it looks like a similar picture.
 Is that something you are dealing with right now?
 
 Varghese
-https://varghese-antony.netlify.app
-LinkedIn: https://linkedin.com/in/varghese-antony-/
-https://cal.com/varghese-antony/30min`,
+{{SIGNATURE}}`,
 
     // Angle B — Situation first, proof second
     `Hi ${first},
@@ -49,9 +47,7 @@ Worked with ${proofContext}. Got ${proofStat} back every week.
 Is that the same story at ${co} right now?
 
 Varghese
-https://varghese-antony.netlify.app
-LinkedIn: https://linkedin.com/in/varghese-antony-/
-https://cal.com/varghese-antony/30min`,
+{{SIGNATURE}}`,
   ]
   return angles[variation % 2]
 }
@@ -101,7 +97,12 @@ const LOGO = `<img src="https://sales-system-blendery.vercel.app/blendery-logo.p
 
 // showLogo: false for initial cold email (step 1), true for follow-ups (step 2+)
 function buildHtml(bodyText, leadId, showLogo = false) {
-  const lines = bodyText.split('\n').map(l => l.trim() ? `<p style="margin:0 0 12px 0;color:#1a1a1a;font-size:14px;line-height:1.6;">${l}</p>` : '<br/>').join('')
+  const signatureHtml = `<p style="margin:0 0 4px 0;color:#1a1a1a;font-size:14px;line-height:1.6;"><a href="https://varghese-antony.netlify.app" style="color:#1a1a1a;text-decoration:none;">My work</a> &middot; <a href="https://linkedin.com/in/varghese-antony-/" style="color:#1a1a1a;text-decoration:none;">LinkedIn</a></p>`
+  const processedBody = bodyText.replace('{{SIGNATURE}}', '\x00SIGNATURE\x00')
+  const lines = processedBody.split('\n').map(l => {
+    if (l === '\x00SIGNATURE\x00') return signatureHtml
+    return l.trim() ? `<p style="margin:0 0 12px 0;color:#1a1a1a;font-size:14px;line-height:1.6;">${l}</p>` : '<br/>'
+  }).join('')
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://sales-system-blendery.vercel.app'
   const pixel = `<img src="${appUrl}/api/track-open/${leadId}" width="1" height="1" style="display:none;" />`
   const unsubscribeUrl = `${appUrl}/api/unsubscribe/${leadId}`
@@ -429,11 +430,12 @@ export async function POST(request) {
 
       const html = buildHtml(finalBody, lead.id, false) // no logo on cold step-1
 
+      const plainBody = finalBody.replace('{{SIGNATURE}}', 'varghese-antony.netlify.app\nlinkedin.com/in/varghese-antony-/')
       const info = await transport.sendMail({
         from: `Varghese Antony <${process.env.SMTP_USER}>`,
         to: lead.email,
         subject: finalSubject,
-        text: finalBody,
+        text: plainBody,
         html,
       })
 
@@ -462,7 +464,7 @@ export async function POST(request) {
         lead_id: lead.id,
         type: 'email',
         subject: finalSubject,
-        message: finalBody,
+        message: plainBody,
         status: 'sent',
       }).then(() => {}).catch(() => {})
 
@@ -472,7 +474,7 @@ export async function POST(request) {
         lead_id: lead.id,
         sequence_step: 1,
         subject: finalSubject,
-        body: finalBody,
+        body: plainBody,
         ai_score: refined.aiScore,
         personalisation_score: refined.personalisationScore,
         angle_number: 2,
